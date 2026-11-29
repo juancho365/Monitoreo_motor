@@ -1,0 +1,132 @@
+#include <SoftwareSerial.h>
+#include <max6675.h>
+
+#define ARDUINO_RX 11 
+#define ARDUINO_TX 10 
+SoftwareSerial lora(ARDUINO_RX, ARDUINO_TX);
+
+#define MAX6675_SO  4
+#define MAX6675_CS  5
+#define MAX6675_SCK 6
+MAX6675 thermocouple(MAX6675_SCK, MAX6675_CS, MAX6675_SO);
+
+float FACTOR_CORRECCION = 1.0; 
+float OFFSET_TEMP = 0.0;      
+
+#define SLAVE_ID 1
+#define MASTER_ADDRESS 2 
+
+int contadorPaquetes = 0;
+
+uint16_t modbusCRC(uint8_t *buf, int len) {
+  uint16_t crc = 0xFFFF;
+  for (int pos = 0; pos < len; pos++) {
+    crc ^= (uint16_t)buf[pos];
+    for (int i = 0; i < 8; i++) {
+      if (crc & 0x0001) { crc >>= 1; crc ^= 0xA001; }
+      else { crc >>= 1; }
+    }
+  }
+  return crc;
+}
+
+void responderModbus() {
+  float temperatura_cruda = thermocouple.readCelsius();
+  if (isnan(temperatura_cruda)) temperatura_cruda = 0.0;
+  float temperatura = (temperatura_cruda * FACTOR_CORRECCION) + OFFSET_TEMP;
+  uint16_t tempModbus = (uint16_t)(temperatura * 10.0);
+  
+  contadorPaquetes++; // Sumamos el paquete antes de armar la trama
+
+  // 4 bytes de datos: 2 de temperatura + 2 del contador
+  uint8_t frame[9];
+  frame[0] = SLAVE_ID;          
+  frame[1] = 0x03;              
+  frame[2] = 0x04;              // Ahora enviamos 4 bytes
+  frame[3] = tempModbus >> 8;   
+  frame[4] = tempModbus & 0xFF; 
+  frame[5] = contadorPaquetes >> 8;   // Byte alto del contador
+  frame[6] = contadorPaquetes & 0xFF; // Byte bajo del contador
+  
+  uint16_t crc = modbusCRC(frame, 7); // CRC sobre los 7 primeros bytes
+  frame[7] = crc & 0xFF;        
+  frame[8] = crc >> 8;          
+
+  String payload = "";
+  for (int i = 0; i < 9; i++) {
+    if (frame[i] < 16) payload += "0"; 
+    payload += String(frame[i], HEX);
+  }
+  payload.toUpperCase(); 
+
+  String cmd = "AT+SEND=" + String(MASTER_ADDRESS) + "," + String(payload.length()) + "," + payload;
+
+  Serial.println("\n\n##########################################################");
+  Serial.print("## [TX] TELEMETRIA ESCLAVO - ENVIO #"); Serial.println(contadorPaquetes);
+  Serial.println("##########################################################");
+  Serial.println("--> [1] LECTURA DEL SENSOR");
+  Serial.print("    - Temp. Cruda MAX6675 : "); Serial.print(temperatura_cruda); Serial.println(" C");
+  Serial.print("    - Temp. Calibrada     : "); Serial.print(temperatura); Serial.println(" C");
+  Serial.println("--> [2] CONSTRUCCION DE TRAMA");
+  Serial.print("    - Trama Hex  : ");
+  for (int i = 0; i < 9; i++) {
+    if (frame[i] < 16) Serial.print("0");
+    Serial.print(frame[i], HEX);
+    Serial.print(" ");
+  }
+  Serial.println();
+  Serial.println("--> [3] TRANSMISION LORA");
+  Serial.print("    - CMD: "); Serial.println(cmd);
+
+  bool exitoACK = false;
+  int intentos = 0;
+
+  while (intentos < 3 && !exitoACK) {
+    lora.print(cmd + "\r\n");
+    Serial.print("    -> TX Intento "); Serial.print(intentos + 1); Serial.println(" enviado...");
+
+    unsigned long tiempoInicio = millis();
+    while (millis() - tiempoInicio < 2000) {
+      if (lora.available()) {
+        String respuesta = lora.readStringUntil('\n');
+        respuesta.trim();
+        if (respuesta.startsWith("+RCV=") && respuesta.indexOf("4F4B") != -1) {
+          Serial.println("    -> [ACK] Confirmacion recibida del Maestro.");
+          exitoACK = true;
+          break;
+        }
+      }
+    }
+
+    if (!exitoACK) {
+      intentos++;
+      Serial.println("    -> [WARN] ACK no recibido. Reintentando...");
+      delay(500);
+    }
+  }
+  if (!exitoACK) Serial.println("    -> [ERROR] Fallo de enlace tras 3 intentos.");
+  Serial.println("##########################################################\n");
+}
+
+void setup() {
+  Serial.begin(115200); 
+  lora.begin(9600); 
+  Serial.println("\n##########################################################");
+  Serial.println("##      NODO ESCLAVO MODBUS (HARDWARE EN CAMPO)         ##");
+  Serial.println("##########################################################");
+  delay(500); 
+}
+
+void loop() {
+  if (lora.available()) {
+    String line = lora.readStringUntil('\n');
+    line.trim(); 
+    if (line.startsWith("+ERR=2")) return;
+    if (line.startsWith("+RCV=") || line.startsWith("+rcv=")) {
+      line.toLowerCase(); 
+      if (line.indexOf("0103") != -1) {
+        responderModbus();
+      }
+    }
+  }
+}
