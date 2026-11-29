@@ -58,7 +58,6 @@
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
-        /* Controles de Navegación por Día */
         .date-nav { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 8px; }
         .date-nav button { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--primary); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
         .date-nav button:hover { background: var(--primary); color: white; }
@@ -185,7 +184,6 @@
 
             <div id="local-tab" class="tab-content active">
                 
-                <!-- Controles de Navegación con Selector de Fecha -->
                 <div class="date-nav">
                     <button id="btn-prev-day" onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
                     
@@ -510,7 +508,7 @@
                             let tempValue = parseFloat(record.temperatura || record.temp || record.field1);
                             if(tempValue > -100) {
                                 let dateObj;
-                                if (record.timestamp) {
+                                if (record.timestamp && !isNaN(Number(record.timestamp))) {
                                     dateObj = new Date(Number(record.timestamp)); 
                                 } else {
                                     dateObj = decodeFirebaseKeyToDate(key);
@@ -631,9 +629,6 @@
             document.body.removeChild(link);
         }
 
-        // ====================================================================
-        // FUNCIÓN DE PREDICCIÓN AVANZADA (Tiempo real y ventana móvil)
-        // ====================================================================
         function calcularPrediccion(dayData) { 
             const predKpi = document.getElementById('kpi-prediction'); 
             const slopeDisplay = document.getElementById('pred-slope');
@@ -648,6 +643,10 @@
             }
 
             const ultimoDato = dayData[dayData.length - 1];
+            if (!ultimoDato.date || isNaN(ultimoDato.date.getTime())) {
+                predKpi.innerText = "FECHA INVÁLIDA"; return;
+            }
+
             const ahora = new Date().getTime();
             const tiempoDesdeUltimoDato = ahora - ultimoDato.date.getTime();
 
@@ -674,25 +673,26 @@
             let n = datosRecientes.length; 
             let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
             
-            // Normalizamos X para evitar números gigantes (usamos segundos desde el primer dato de la ventana)
             let baseTime = datosRecientes[0].date.getTime();
 
             for(let i = 0; i < n; i++) { 
-                let x = (datosRecientes[i].date.getTime() - baseTime) / 1000; // x en segundos
+                let x = (datosRecientes[i].date.getTime() - baseTime) / 1000; 
                 let y = datosRecientes[i].temp; 
                 sumX += x; sumY += y; sumXY += x * y; sumXX += x * x; 
             }
 
-            // Cálculo de la pendiente (m) y el intercepto (b): y = m*x + b
             let denominador = (n * sumXX - sumX * sumX);
-            let slope = (n * sumXY - sumX * sumY) / denominador;
-            let intercept = (sumY - slope * sumX) / n;
+            let slope = 0;
+            if (denominador !== 0) {
+                slope = (n * sumXY - sumX * sumY) / denominador;
+            }
+            if (isNaN(slope) || !isFinite(slope)) slope = 0;
 
-            // Convertir pendiente a °C/minuto para mostrarla mejor
+            let intercept = (sumY - slope * sumX) / n;
             let slopePorMinuto = slope * 60; 
             slopeDisplay.innerText = `${slopePorMinuto.toFixed(2)} °C/min`;
 
-            // 4. COEFICIENTE DE DETERMINACIÓN (R²) - Mide la confiabilidad
+            // 4. COEFICIENTE DE DETERMINACIÓN (R²)
             let ssTot = 0, ssRes = 0;
             let avgY = sumY / n;
             for(let i = 0; i < n; i++) {
@@ -716,24 +716,23 @@
                     predKpi.innerText = "¡CRÍTICO!"; 
                     predKpi.style.color = "var(--danger)"; 
                 } else {
-                     // Calcular tiempo al umbral
                      let segundosAlUmbral = tempRestante / slope;
                      let minutos = (segundosAlUmbral / 60);
 
-                     // Solo proyectar si es en un tiempo lógico (menos de 2 horas)
-                     if (minutos < 120) {
+                     if (isFinite(segundosAlUmbral) && minutos < 120) {
                          predKpi.innerText = `~${minutos.toFixed(0)} min`; 
                          predKpi.style.color = "var(--predictive)";
                          
-                         // Anclar proyección al ÚLTIMO DATO REAL
-                         projectedFutureTime = new Date(ultimoDato.date.getTime() + (segundosAlUmbral * 1000));
-                         projectedFutureTemp = currentThreshold;
+                         let futDate = new Date(ultimoDato.date.getTime() + (segundosAlUmbral * 1000));
+                         if (!isNaN(futDate.getTime())) {
+                             projectedFutureTime = futDate;
+                             projectedFutureTemp = currentThreshold;
+                         }
                      } else {
                          predKpi.innerText = "> 2 horas"; 
                          predKpi.style.color = "var(--text-secondary)";
                      }
                      
-                     // LOGS DE ALERTA
                      if(minutos < 10 && rSquared > 0.7) {
                          addLog(`PREDICCIÓN: Tendencia al alza. Umbral en ${minutos.toFixed(0)} min (Confianza: ${(rSquared*100).toFixed(0)}%)`, 'predict');
                          if(!notificationSent) {
@@ -759,8 +758,15 @@
             document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
             document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
 
+            // PROTECCIÓN CONTRA FECHAS INVÁLIDAS
             let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
             let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
+            
+            if (isNaN(startOfDay.getTime())) {
+                selectedDate = new Date(); // Fallback a hoy
+                startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+                endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
+            }
 
             let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
 
@@ -774,33 +780,30 @@
                 document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
                 evaluateSystemStatus(latestOfDay.temp);
                 
-                calcularPrediccion(dayData); // Le pasamos todo el día
+                calcularPrediccion(dayData); 
             }
 
             const ctx = document.getElementById('myChart').getContext('2d');
             
-            // --- LÓGICA PARA CORTAR LA LÍNEA EN HUECOS DE TIEMPO ---
             let chartDataPoints = [];
-            const maxGapMs = 120000; // 2 minutos
+            const maxGapMs = 120000; 
             let prevTime = null;
 
             dayData.forEach(d => {
                 let currentTime = d.date.getTime();
-                
                 if (prevTime !== null) {
                     let gap = currentTime - prevTime;
                     if (gap > maxGapMs) {
                         chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
                     }
                 }
-                
                 chartDataPoints.push({ x: d.date, y: d.temp });
                 prevTime = currentTime;
             });
 
             let projDataPoints = [];
-            if (projectedFutureTime && projectedFutureTemp && dayData.length > 0) {
-                // Conectar el último dato real con el futuro proyectado
+            // PROTECCIÓN CONTRA PROYECCIÓN INVÁLIDA
+            if (projectedFutureTime && projectedFutureTemp && dayData.length > 0 && !isNaN(projectedFutureTime.getTime())) {
                 projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
                 projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
             }
@@ -919,7 +922,7 @@
                         let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
                         if (tempValue > -100) {
                             let dateObj;
-                            if (record.timestamp) {
+                            if (record.timestamp && !isNaN(Number(record.timestamp))) {
                                 dateObj = new Date(Number(record.timestamp));
                             } else {
                                 dateObj = decodeFirebaseKeyToDate(key);
@@ -942,7 +945,8 @@
                     availableDates = Array.from(datesSet).sort();
                     const dateSelector = document.getElementById('date-selector');
                     
-                    if (dateSelector.options.length !== availableDates.length) {
+                    // ARREGLO: Forzar la actualización del dropdown si dice "Cargando..."
+                    if (dateSelector.options.length !== availableDates.length || (dateSelector.options.length > 0 && dateSelector.options[0].value === "")) {
                         dateSelector.innerHTML = '';
                         availableDates.forEach(dateStr => {
                             const [y, m, d] = dateStr.split('-');
