@@ -332,6 +332,17 @@
     </footer>
 
     <script>
+        // ====================================================================
+        // BLINDAJE GLOBAL: Si algo falla, lo atrapamos y lo mostramos en el Log
+        // ====================================================================
+        window.addEventListener('error', function(e) {
+            const logBox = document.getElementById('log-box');
+            if (logBox) {
+                logBox.innerHTML += `<div class="log-line log-danger">[ERROR SISTEMA] ${e.message} en línea ${e.lineno}</div>`;
+            }
+            console.error("Error crítico atrapado:", e);
+        });
+
         const FIREBASE_REALTIME_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json?orderBy=\"$key\"&limitToLast=5000";
         const FIREBASE_FULL_HISTORY_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json";
         
@@ -410,6 +421,7 @@
 
         function addLog(message, type = 'info') {
             const logBox = document.getElementById('log-box');
+            if (!logBox) return;
             const now = new Date();
             const timeStr = now.toTimeString().split(' ')[0];
             let classStr = '';
@@ -423,6 +435,7 @@
 
         function evaluateSystemStatus(currentTemp) {
             const modbusStatus = document.getElementById('modbus-40003');
+            if (!modbusStatus) return;
             if (currentTemp >= currentThreshold) {
                 modbusStatus.innerText = "3"; 
                 if (!notificationSent && "Notification" in window && Notification.permission === "granted") {
@@ -446,33 +459,45 @@
 
         function decodeFirebaseKeyToDate(pushId) {
             if (!pushId || !pushId.startsWith('-')) return null;
-            const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
-            let timestamp = 0;
-            for (let i = 0; i < 8; i++) timestamp = timestamp * 64 + PUSH_CHARS.indexOf(pushId.charAt(i));
-            return new Date(timestamp);
+            try {
+                const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+                let timestamp = 0;
+                for (let i = 0; i < 8; i++) timestamp = timestamp * 64 + PUSH_CHARS.indexOf(pushId.charAt(i));
+                return new Date(timestamp);
+            } catch (e) {
+                return null;
+            }
         }
 
         function onDateSelectChange(dateStr) {
             if(!dateStr) return;
-            const [y, m, d] = dateStr.split('-');
-            selectedDate = new Date(y, m - 1, d);
-            updateChartData();
+            try {
+                const [y, m, d] = dateStr.split('-');
+                selectedDate = new Date(y, m - 1, d);
+                updateChartData();
+            } catch (e) {
+                addLog("Error al seleccionar fecha: " + e.message, 'danger');
+            }
         }
 
         function changeDay(offset) {
-            let currentStr = selectedDate.toLocaleDateString('en-CA');
-            let idx = availableDates.indexOf(currentStr);
-            
-            if (idx === -1) {
-                idx = 0;
-            } else {
-                idx += offset;
-            }
-            
-            if (idx >= 0 && idx < availableDates.length) {
-                const [y, m, d] = availableDates[idx].split('-');
-                selectedDate = new Date(y, m - 1, d);
-                updateChartData();
+            try {
+                let currentStr = selectedDate.toLocaleDateString('en-CA');
+                let idx = availableDates.indexOf(currentStr);
+                
+                if (idx === -1) {
+                    idx = 0;
+                } else {
+                    idx += offset;
+                }
+                
+                if (idx >= 0 && idx < availableDates.length) {
+                    const [y, m, d] = availableDates[idx].split('-');
+                    selectedDate = new Date(y, m - 1, d);
+                    updateChartData();
+                }
+            } catch (e) {
+                addLog("Error al cambiar de día: " + e.message, 'danger');
             }
         }
 
@@ -484,6 +509,7 @@
         }
 
         function isSameDay(d1, d2) {
+            if (!d1 || !d2) return false;
             return d1.getFullYear() === d2.getFullYear() &&
                    d1.getMonth() === d2.getMonth() &&
                    d1.getDate() === d2.getDate();
@@ -505,8 +531,10 @@
                         const keys = Object.keys(data);
                         keys.forEach(key => {
                             const record = data[key];
+                            if (typeof record !== 'object' || record === null) return;
+                            
                             let tempValue = parseFloat(record.temperatura || record.temp || record.field1);
-                            if(tempValue > -100) {
+                            if(!isNaN(tempValue) && tempValue > -100) {
                                 let dateObj;
                                 if (record.timestamp && !isNaN(Number(record.timestamp))) {
                                     dateObj = new Date(Number(record.timestamp)); 
@@ -529,6 +557,7 @@
                 })
                 .catch(err => {
                     tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: red;">Error: ${err.message}</td></tr>`;
+                    addLog("Error al descargar historial: " + err.message, 'danger');
                 });
         }
 
@@ -565,6 +594,8 @@
         function renderHistoryTable() {
             if (!isHistoryLoaded) return;
             const tbody = document.getElementById('history-tbody');
+            if (!tbody) return;
+            
             const startDateStr = document.getElementById('filter-start-date').value;
             const startTimeStr = document.getElementById('filter-start-time').value || '00:00:00';
             const endDateStr = document.getElementById('filter-end-date').value;
@@ -650,7 +681,7 @@
             const ahora = new Date().getTime();
             const tiempoDesdeUltimoDato = ahora - ultimoDato.date.getTime();
 
-            // 1. VALIDACIÓN DE FRESCURA: Si el último dato tiene más de 2 minutos, no predecir.
+            // 1. VALIDACIÓN DE FRESCURA
             if (tiempoDesdeUltimoDato > 120000) { 
                 predKpi.innerText = "DATOS ESTANCADOS"; 
                 predKpi.style.color = "var(--warning)";
@@ -658,7 +689,7 @@
                 return; 
             }
 
-            // 2. FILTRAR DATOS DE LOS ÚLTIMOS 10 MINUTOS
+            // 2. FILTRAR DATOS
             const diezMinutosAtras = ahora - (10 * 60 * 1000);
             let datosRecientes = dayData.filter(d => d.date.getTime() >= diezMinutosAtras);
 
@@ -669,10 +700,9 @@
                 return;
             }
 
-            // 3. REGRESIÓN LINEAL USANDO TIEMPO REAL (Milisegundos)
+            // 3. REGRESIÓN LINEAL
             let n = datosRecientes.length; 
             let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-            
             let baseTime = datosRecientes[0].date.getTime();
 
             for(let i = 0; i < n; i++) { 
@@ -704,7 +734,7 @@
             }
             let rSquared = ssTot === 0 ? 0 : (1 - (ssRes / ssTot));
 
-            // 5. EVALUAR ESTADO TÉRMICO
+            // 5. EVALUAR ESTADO
             if(slopePorMinuto <= 0.05) { 
                 predKpi.innerText = "ESTABLE / ENFRIANDO"; 
                 predKpi.style.color = "var(--success)"; 
@@ -747,170 +777,173 @@
         function updateChartData() {
             if (allHistoryData.length === 0) return;
 
-            let currentDateStr = selectedDate.toLocaleDateString('en-CA');
-            const dateSelector = document.getElementById('date-selector');
-            
-            if(availableDates.includes(currentDateStr)) {
-                dateSelector.value = currentDateStr;
-            }
-
-            let currentIdx = availableDates.indexOf(currentDateStr);
-            document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
-            document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
-
-            // PROTECCIÓN CONTRA FECHAS INVÁLIDAS
-            let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
-            let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
-            
-            if (isNaN(startOfDay.getTime())) {
-                selectedDate = new Date(); // Fallback a hoy
-                startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
-                endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
-            }
-
-            let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
-
-            if (dayData.length === 0) {
-                document.getElementById('kpi-temp').innerText = "-- °C";
-            } else {
-                let latestOfDay = dayData[dayData.length - 1];
-                document.getElementById('kpi-temp').innerText = `${latestOfDay.temp.toFixed(1)} °C`;
-                document.getElementById('kpi-rssi').innerText = `${latestOfDay.rssi} dBm`;
-                document.getElementById('modbus-40001').innerText = Math.round(latestOfDay.temp * 10);
-                document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
-                evaluateSystemStatus(latestOfDay.temp);
+            try {
+                let currentDateStr = selectedDate.toLocaleDateString('en-CA');
+                const dateSelector = document.getElementById('date-selector');
                 
-                calcularPrediccion(dayData); 
-            }
-
-            const ctx = document.getElementById('myChart').getContext('2d');
-            
-            let chartDataPoints = [];
-            const maxGapMs = 120000; 
-            let prevTime = null;
-
-            dayData.forEach(d => {
-                let currentTime = d.date.getTime();
-                if (prevTime !== null) {
-                    let gap = currentTime - prevTime;
-                    if (gap > maxGapMs) {
-                        chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
-                    }
+                if(availableDates.includes(currentDateStr)) {
+                    dateSelector.value = currentDateStr;
                 }
-                chartDataPoints.push({ x: d.date, y: d.temp });
-                prevTime = currentTime;
-            });
 
-            let projDataPoints = [];
-            // PROTECCIÓN CONTRA PROYECCIÓN INVÁLIDA
-            if (projectedFutureTime && projectedFutureTemp && dayData.length > 0 && !isNaN(projectedFutureTime.getTime())) {
-                projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
-                projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
-            }
+                let currentIdx = availableDates.indexOf(currentDateStr);
+                document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
+                document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
 
-            let gradientLine = ctx.createLinearGradient(0, 0, 0, 320);
-            gradientLine.addColorStop(0, '#ef4444'); gradientLine.addColorStop(0.4, '#f59e0b'); gradientLine.addColorStop(1, '#0ea5e9'); 
+                let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+                let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
+                
+                if (isNaN(startOfDay.getTime())) {
+                    selectedDate = new Date(); 
+                    startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+                    endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
+                }
 
-            let gradientFill = ctx.createLinearGradient(0, 0, 0, 320);
-            gradientFill.addColorStop(0, 'rgba(239, 68, 68, 0.4)'); gradientFill.addColorStop(0.5, 'rgba(245, 158, 11, 0.15)'); gradientFill.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
+                let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
 
-            const datasetReal = { 
-                label: 'Temperatura Real', 
-                data: chartDataPoints, 
-                borderColor: gradientLine, 
-                backgroundColor: gradientFill, 
-                borderWidth: 3, 
-                fill: true, 
-                tension: 0.3, 
-                pointRadius: 2, 
-                pointHitRadius: 20, 
-                pointHoverRadius: 6,
-                pointHoverBackgroundColor: '#0f172a', 
-                pointHoverBorderColor: gradientLine, 
-                pointHoverBorderWidth: 2,
-                spanGaps: false
-            };
+                if (dayData.length === 0) {
+                    document.getElementById('kpi-temp').innerText = "-- °C";
+                } else {
+                    let latestOfDay = dayData[dayData.length - 1];
+                    document.getElementById('kpi-temp').innerText = `${latestOfDay.temp.toFixed(1)} °C`;
+                    document.getElementById('kpi-rssi').innerText = `${latestOfDay.rssi} dBm`;
+                    document.getElementById('modbus-40001').innerText = Math.round(latestOfDay.temp * 10);
+                    document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
+                    evaluateSystemStatus(latestOfDay.temp);
+                    
+                    calcularPrediccion(dayData); 
+                }
 
-            const datasetProyectado = {
-                label: 'Proyección Predictiva', 
-                data: projDataPoints, 
-                borderColor: '#8b5cf6', 
-                borderDash: [5, 5], 
-                borderWidth: 3, 
-                fill: false, 
-                tension: 0, 
-                pointRadius: 4, 
-                pointBackgroundColor: '#8b5cf6' 
-            };
+                const ctx = document.getElementById('myChart').getContext('2d');
+                
+                let chartDataPoints = [];
+                const maxGapMs = 120000; 
+                let prevTime = null;
 
-            let dynamicMin = 0; let dynamicMax = currentThreshold + 5;
-            if(dayData.length > 0) {
-                 const minTemp = Math.min(...dayData.map(d=>d.temp)); 
-                 const maxTemp = Math.max(...dayData.map(d=>d.temp));
-                 dynamicMin = Math.max(0, minTemp - 5); 
-                 dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
-            }
-
-            if (myLineChart) {
-                myLineChart.data.datasets = [datasetReal, datasetProyectado];
-                myLineChart.options.scales.y.suggestedMin = dynamicMin; 
-                myLineChart.options.scales.y.suggestedMax = dynamicMax;
-                myLineChart.options.scales.x.min = startOfDay.getTime();
-                myLineChart.options.scales.x.max = endOfDay.getTime();
-                myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
-                myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
-                myLineChart.resetZoom(); 
-                myLineChart.update('none'); 
-            } else {
-                myLineChart = new Chart(ctx, {
-                    type: 'line', 
-                    data: { datasets: [datasetReal, datasetProyectado] },
-                    options: { 
-                        responsive: true, 
-                        maintainAspectRatio: false, 
-                        layout: { padding: { left: 0, right: 10, top: 10, bottom: 0 } },
-                        interaction: { mode: 'nearest', intersect: false }, 
-                        animation: { duration: 500 }, 
-                        scales: { 
-                            x: { 
-                                type: 'time', 
-                                min: startOfDay.getTime(), 
-                                max: endOfDay.getTime(),   
-                                time: { 
-                                    unit: 'hour',
-                                    displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
-                                    tooltipFormat: 'dd/MM/yyyy HH:mm:ss'
-                                },
-                                grid: { display: false, drawBorder: false }, 
-                                ticks: { font: { family: "'Inter', sans-serif", size: 11 }, color: '#94a3b8', maxTicksLimit: 8 } 
-                            },
-                            y: { 
-                                beginAtZero: false, 
-                                suggestedMin: dynamicMin, 
-                                suggestedMax: dynamicMax, 
-                                grid: { color: 'rgba(226, 232, 240, 0.5)', drawBorder: false }, 
-                                ticks: { font: { family: "'Inter', sans-serif", weight: '600', size: 12 }, color: '#64748b', padding: 15, callback: function(v) { return v + '°'; } } 
-                            } 
-                        }, 
-                        plugins: { 
-                            legend: { display: false }, 
-                            tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
-                            zoom: { 
-                                limits: {
-                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } 
-                                },
-                                pan: { enabled: true, mode: 'x', threshold: 5 }, 
-                                zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
-                            } 
-                        } 
+                dayData.forEach(d => {
+                    let currentTime = d.date.getTime();
+                    if (prevTime !== null) {
+                        let gap = currentTime - prevTime;
+                        if (gap > maxGapMs) {
+                            chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
+                        }
                     }
+                    chartDataPoints.push({ x: d.date, y: d.temp });
+                    prevTime = currentTime;
                 });
+
+                let projDataPoints = [];
+                if (projectedFutureTime && projectedFutureTemp && dayData.length > 0 && !isNaN(projectedFutureTime.getTime())) {
+                    projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
+                    projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
+                }
+
+                let gradientLine = ctx.createLinearGradient(0, 0, 0, 320);
+                gradientLine.addColorStop(0, '#ef4444'); gradientLine.addColorStop(0.4, '#f59e0b'); gradientLine.addColorStop(1, '#0ea5e9'); 
+
+                let gradientFill = ctx.createLinearGradient(0, 0, 0, 320);
+                gradientFill.addColorStop(0, 'rgba(239, 68, 68, 0.4)'); gradientFill.addColorStop(0.5, 'rgba(245, 158, 11, 0.15)'); gradientFill.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
+
+                const datasetReal = { 
+                    label: 'Temperatura Real', 
+                    data: chartDataPoints, 
+                    borderColor: gradientLine, 
+                    backgroundColor: gradientFill, 
+                    borderWidth: 3, 
+                    fill: true, 
+                    tension: 0.3, 
+                    pointRadius: 2, 
+                    pointHitRadius: 20, 
+                    pointHoverRadius: 6,
+                    pointHoverBackgroundColor: '#0f172a', 
+                    pointHoverBorderColor: gradientLine, 
+                    pointHoverBorderWidth: 2,
+                    spanGaps: false
+                };
+
+                const datasetProyectado = {
+                    label: 'Proyección Predictiva', 
+                    data: projDataPoints, 
+                    borderColor: '#8b5cf6', 
+                    borderDash: [5, 5], 
+                    borderWidth: 3, 
+                    fill: false, 
+                    tension: 0, 
+                    pointRadius: 4, 
+                    pointBackgroundColor: '#8b5cf6' 
+                };
+
+                let dynamicMin = 0; let dynamicMax = currentThreshold + 5;
+                if(dayData.length > 0) {
+                     const minTemp = Math.min(...dayData.map(d=>d.temp)); 
+                     const maxTemp = Math.max(...dayData.map(d=>d.temp));
+                     dynamicMin = Math.max(0, minTemp - 5); 
+                     dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
+                }
+
+                if (myLineChart) {
+                    myLineChart.data.datasets = [datasetReal, datasetProyectado];
+                    myLineChart.options.scales.y.suggestedMin = dynamicMin; 
+                    myLineChart.options.scales.y.suggestedMax = dynamicMax;
+                    myLineChart.options.scales.x.min = startOfDay.getTime();
+                    myLineChart.options.scales.x.max = endOfDay.getTime();
+                    myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
+                    myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
+                    myLineChart.resetZoom(); 
+                    myLineChart.update('none'); 
+                } else {
+                    myLineChart = new Chart(ctx, {
+                        type: 'line', 
+                        data: { datasets: [datasetReal, datasetProyectado] },
+                        options: { 
+                            responsive: true, 
+                            maintainAspectRatio: false, 
+                            layout: { padding: { left: 0, right: 10, top: 10, bottom: 0 } },
+                            interaction: { mode: 'nearest', intersect: false }, 
+                            animation: { duration: 500 }, 
+                            scales: { 
+                                x: { 
+                                    type: 'time', 
+                                    min: startOfDay.getTime(), 
+                                    max: endOfDay.getTime(),   
+                                    time: { 
+                                        unit: 'hour',
+                                        displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
+                                        tooltipFormat: 'dd/MM/yyyy HH:mm:ss'
+                                    },
+                                    grid: { display: false, drawBorder: false }, 
+                                    ticks: { font: { family: "'Inter', sans-serif", size: 11 }, color: '#94a3b8', maxTicksLimit: 8 } 
+                                },
+                                y: { 
+                                    beginAtZero: false, 
+                                    suggestedMin: dynamicMin, 
+                                    suggestedMax: dynamicMax, 
+                                    grid: { color: 'rgba(226, 232, 240, 0.5)', drawBorder: false }, 
+                                    ticks: { font: { family: "'Inter', sans-serif", weight: '600', size: 12 }, color: '#64748b', padding: 15, callback: function(v) { return v + '°'; } } 
+                                } 
+                            }, 
+                            plugins: { 
+                                legend: { display: false }, 
+                                tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
+                                zoom: { 
+                                    limits: {
+                                        x: { min: startOfDay.getTime(), max: endOfDay.getTime() } 
+                                    },
+                                    pan: { enabled: true, mode: 'x', threshold: 5 }, 
+                                    zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
+                                } 
+                            } 
+                        }
+                    });
+                }
+            } catch (error) {
+                addLog("Error al actualizar la gráfica: " + error.message, 'danger');
+                console.error(error);
             }
         }
 
         function readRealDataFromFirebase() {
             fetch(FIREBASE_REALTIME_URL).then(response => response.json()).then(data => {
-                if (data) {
+                if (data && typeof data === 'object') {
                     const keys = Object.keys(data); 
                     const lastKey = keys[keys.length - 1]; 
                     
@@ -919,6 +952,8 @@
 
                     keys.forEach((key) => {
                         const record = data[key];
+                        if (typeof record !== 'object' || record === null) return;
+
                         let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
                         if (tempValue > -100) {
                             let dateObj;
