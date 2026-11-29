@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script> <!-- NUEVO: Adaptador de tiempo -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
     <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
 
@@ -62,7 +62,8 @@
         .date-nav { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 8px; }
         .date-nav button { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--primary); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
         .date-nav button:hover { background: var(--primary); color: white; }
-        .date-nav span { font-weight: 700; font-size: 16px; color: var(--text-primary); min-width: 150px; text-align: center; }
+        .date-nav select { padding: 8px 15px; border-radius: 6px; border: 1px solid var(--primary); font-weight: 600; font-family: inherit; color: var(--primary); background: white; cursor: pointer; outline: none; max-width: 250px;}
+        .date-nav button:disabled { opacity: 0.5; cursor: not-allowed; background: #e2e8f0; color: #94a3b8; border-color: #e2e8f0;}
 
         .form-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
         .form-group label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
@@ -125,6 +126,7 @@
             .history-controls .form-group { width: 100%; margin-top: 0 !important; }
             .firebase-meta-grid { grid-template-columns: 1fr; gap: 10px; }
             .prediction-info { padding: 15px; }
+            .date-nav { flex-direction: column; }
         }
         @media (max-width: 480px) {
             .kpi-container { grid-template-columns: 1fr; }
@@ -150,7 +152,6 @@
             <div class="card-kpi">
                 <div class="kpi-header"><span>TEMPERATURA ACTUAL</span><i class="fa-solid fa-thermometer-half"></i></div>
                 <div class="kpi-value" id="kpi-temp">-- °C</div>
-                <!-- MODIFICADO: Nombre del sensor -->
                 <div class="kpi-footer">Sensor: MAX6675 + Termocupla Tipo K</div>
             </div>
             <div class="card-kpi">
@@ -184,11 +185,15 @@
 
             <div id="local-tab" class="tab-content active">
                 
-                <!-- NUEVO: Controles para viajar entre días -->
+                <!-- NUEVO: Controles de Navegación con Selector de Fecha -->
                 <div class="date-nav">
-                    <button onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
-                    <span id="current-date-display">Cargando...</span>
-                    <button onclick="changeDay(1)">Día Siguiente <i class="fa-solid fa-chevron-right"></i></button>
+                    <button id="btn-prev-day" onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
+                    
+                    <select id="date-selector" onchange="onDateSelectChange(this.value)">
+                        <option value="">Cargando días...</option>
+                    </select>
+
+                    <button id="btn-next-day" onclick="changeDay(1)">Día Siguiente <i class="fa-solid fa-chevron-right"></i></button>
                     <button onclick="goToLatest()" style="background: var(--predictive); color: white; border: none;"><i class="fa-solid fa-clock-rotate-left"></i> Ir al Último Día</button>
                 </div>
 
@@ -329,7 +334,6 @@
     </footer>
 
     <script>
-        // MODIFICADO: Aumentamos el límite para traer más historia (5000 registros en lugar de 100)
         const FIREBASE_REALTIME_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json?orderBy=\"$key\"&limitToLast=5000";
         const FIREBASE_FULL_HISTORY_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json";
         
@@ -337,7 +341,8 @@
         let samplingInterval = 15;
         let fetchIntervalId = null;
         
-        let allHistoryData = []; // Almacena TODOS los datos descargados
+        let allHistoryData = []; 
+        let availableDates = []; // NUEVO: Almacena las fechas que tienen datos en formato YYYY-MM-DD
         let myLineChart = null; 
         
         let previousLastKey = null;
@@ -351,9 +356,8 @@
         let projectedFutureTemp = null;
         let notificationSent = false;
 
-        // NUEVO: Variables para la navegación por días
-        let selectedDate = new Date(); // Día que se está viendo actualmente
-        let latestDataDate = null; // El día más reciente que tiene datos en Firebase
+        let selectedDate = new Date(); 
+        let latestDataDate = null; 
 
         function requestNotificationPermission() {
             if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
@@ -451,20 +455,38 @@
         }
 
         // ====================================================================
-        // NUEVO: LÓGICA DE NAVEGACIÓN POR DÍAS
+        // NUEVO: LÓGICA DE NAVEGACIÓN POR DÍAS CON DATOS
         // ====================================================================
-        function changeDay(offset) {
-            selectedDate.setDate(selectedDate.getDate() + offset);
+        function onDateSelectChange(dateStr) {
+            if(!dateStr) return;
+            const [y, m, d] = dateStr.split('-');
+            selectedDate = new Date(y, m - 1, d);
             updateChartData();
+        }
+
+        function changeDay(offset) {
+            let currentStr = selectedDate.toLocaleDateString('en-CA');
+            let idx = availableDates.indexOf(currentStr);
+            
+            if (idx === -1) {
+                // Si la fecha actual no está en el arreglo, ir al más cercano
+                idx = 0;
+            } else {
+                idx += offset;
+            }
+            
+            if (idx >= 0 && idx < availableDates.length) {
+                const [y, m, d] = availableDates[idx].split('-');
+                selectedDate = new Date(y, m - 1, d);
+                updateChartData();
+            }
         }
 
         function goToLatest() {
             if (latestDataDate) {
                 selectedDate = new Date(latestDataDate);
-            } else {
-                selectedDate = new Date();
+                updateChartData();
             }
-            updateChartData();
         }
 
         function isSameDay(d1, d2) {
@@ -650,7 +672,6 @@
                      predKpi.innerText = `~${minutos} min`; 
                      predKpi.style.color = "var(--predictive)";
                      
-                     // Solo predecir si estamos viendo el día actual
                      if (isSameDay(selectedDate, new Date()) && minutos < 60) {
                          let futureDate = new Date(new Date().getTime() + (segundosAlUmbral * 1000));
                          projectedFutureTime = futureDate;
@@ -662,15 +683,20 @@
             }
         }
 
-        // NUEVO: Esta función se encarga de filtrar y dibujar el día seleccionado
         function updateChartData() {
             if (allHistoryData.length === 0) return;
 
-            // 1. Actualizar el texto del día actual
-            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-            let dateText = selectedDate.toLocaleDateString('es-CO', options);
-            if (isSameDay(selectedDate, new Date())) dateText = "HOY - " + dateText;
-            document.getElementById('current-date-display').innerText = dateText.toUpperCase();
+            // 1. Actualizar el selector y botones de navegación
+            let currentDateStr = selectedDate.toLocaleDateString('en-CA');
+            const dateSelector = document.getElementById('date-selector');
+            
+            if(availableDates.includes(currentDateStr)) {
+                dateSelector.value = currentDateStr;
+            }
+
+            let currentIdx = availableDates.indexOf(currentDateStr);
+            document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
+            document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
 
             // 2. Filtrar datos para el día seleccionado
             let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
@@ -679,11 +705,8 @@
             let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
 
             if (dayData.length === 0) {
-                // No hay datos para este día
                 document.getElementById('kpi-temp').innerText = "-- °C";
-                addLog(`No hay registros para el día seleccionado.`, 'warn');
             } else {
-                // Actualizar KPIs con el último dato del día
                 let latestOfDay = dayData[dayData.length - 1];
                 document.getElementById('kpi-temp').innerText = `${latestOfDay.temp.toFixed(1)} °C`;
                 document.getElementById('kpi-rssi').innerText = `${latestOfDay.rssi} dBm`;
@@ -691,15 +714,13 @@
                 document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
                 evaluateSystemStatus(latestOfDay.temp);
                 
-                // Calcular predicción con los datos de este día
                 let recentTemps = dayData.slice(-20).map(d => d.temp);
                 calcularPrediccion(recentTemps);
             }
 
-            // 3. Actualizar Gráfica (usando el eje X de tipo 'time')
+            // 3. Actualizar Gráfica
             const ctx = document.getElementById('myChart').getContext('2d');
             
-            // Formatear datos para Chart.js time scale
             let chartDataPoints = dayData.map(d => ({ x: d.date, y: d.temp }));
             let projDataPoints = [];
 
@@ -728,7 +749,7 @@
                 pointHoverBackgroundColor: '#0f172a', 
                 pointHoverBorderColor: gradientLine, 
                 pointHoverBorderWidth: 2,
-                spanGaps: false // <--- ESTO HACE QUE APAREZCAN LOS HUECOS VACÍOS
+                spanGaps: false
             };
 
             const datasetProyectado = {
@@ -743,7 +764,6 @@
                 pointBackgroundColor: '#8b5cf6' 
             };
 
-            // Configuración de los límites del eje Y dinámicos
             let dynamicMin = 0; let dynamicMax = currentThreshold + 5;
             if(dayData.length > 0) {
                  const minTemp = Math.min(...dayData.map(d=>d.temp)); 
@@ -756,6 +776,12 @@
                 myLineChart.data.datasets = [datasetReal, datasetProyectado];
                 myLineChart.options.scales.y.suggestedMin = dynamicMin; 
                 myLineChart.options.scales.y.suggestedMax = dynamicMax;
+                // ACTUALIZAMOS LOS LÍMITES DEL ZOOM Y EL RANGO DEL DÍA
+                myLineChart.options.scales.x.min = startOfDay.getTime();
+                myLineChart.options.scales.x.max = endOfDay.getTime();
+                myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
+                myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
+                myLineChart.resetZoom(); // Reseteamos el zoom para que encaje con el nuevo día
                 myLineChart.update('none'); 
             } else {
                 myLineChart = new Chart(ctx, {
@@ -769,7 +795,9 @@
                         animation: { duration: 500 }, 
                         scales: { 
                             x: { 
-                                type: 'time', // <--- NUEVO: Escala de tiempo real
+                                type: 'time', 
+                                min: startOfDay.getTime(), // LÍMITE IZQUIERDO DEL DÍA
+                                max: endOfDay.getTime(),   // LÍMITE DERECHO DEL DÍA
                                 time: { 
                                     unit: 'hour',
                                     displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
@@ -790,6 +818,9 @@
                             legend: { display: false }, 
                             tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
                             zoom: { 
+                                limits: {
+                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } // LÍMITE DE ZOOM A 24H
+                                },
                                 pan: { enabled: true, mode: 'x', threshold: 5 }, 
                                 zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
                             } 
@@ -799,7 +830,6 @@
             }
         }
 
-        // MODIFICADO: Ahora solo descarga y actualiza la memoria, luego llama a updateChartData()
         function readRealDataFromFirebase() {
             fetch(FIREBASE_REALTIME_URL).then(response => response.json()).then(data => {
                 if (data) {
@@ -807,6 +837,8 @@
                     const lastKey = keys[keys.length - 1]; 
                     
                     allHistoryData = [];
+                    const datesSet = new Set();
+
                     keys.forEach((key) => {
                         const record = data[key];
                         let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
@@ -825,24 +857,40 @@
                                 rssi: parseInt(record.rssi) || -80,
                                 rawRecord: record
                             });
+
+                            // Guardar la fecha única (en formato YYYY-MM-DD para el selector)
+                            datesSet.add(dateObj.toLocaleDateString('en-CA'));
                         }
                     });
 
-                    // Ordenar cronológicamente
                     allHistoryData.sort((a, b) => a.date - b.date);
+                    
+                    // NUEVO: Actualizar arreglo de fechas disponibles y el SELECT
+                    availableDates = Array.from(datesSet).sort();
+                    const dateSelector = document.getElementById('date-selector');
+                    
+                    if (dateSelector.options.length !== availableDates.length) {
+                        dateSelector.innerHTML = '';
+                        availableDates.forEach(dateStr => {
+                            const [y, m, d] = dateStr.split('-');
+                            const dateObj = new Date(y, m - 1, d);
+                            const option = document.createElement('option');
+                            option.value = dateStr;
+                            option.text = dateObj.toLocaleDateString('es-CO', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+                            dateSelector.appendChild(option);
+                        });
+                    }
 
                     if (allHistoryData.length > 0) {
                         latestDataDate = allHistoryData[allHistoryData.length - 1].date;
 
-                        // Si es la primera carga, o si el usuario está viendo el "último día", actualizamos la fecha seleccionada
                         if (previousLastKey === null) {
                             if (!allHistoryData.some(d => isSameDay(d.date, selectedDate))) {
-                                selectedDate = new Date(latestDataDate); // Si hoy no hay datos, ir al último día real
+                                selectedDate = new Date(latestDataDate); 
                             }
                         }
                     }
 
-                    // Chequeo de datos estancados
                     if (lastKey === previousLastKey) { staleCounter++; } else {
                         staleCounter = 0; previousLastKey = lastKey;
                         if (isHistoryLoaded && allHistoryData.length > 0) {
@@ -850,7 +898,6 @@
                             let newDate = latestData.date;
                             latestData.rawRecord._internalDate = newDate; 
                             latestData.rawRecord._key = lastKey;
-                            // Comprobar si ya existe para no duplicar en la tabla
                             if(!fullDatabaseRecords.some(r => r._key === lastKey)) {
                                 fullDatabaseRecords.unshift(latestData.rawRecord);
                                 renderHistoryTable(); 
@@ -880,7 +927,6 @@
                         }
                     }
 
-                    // Actualizar gráfica con la fecha seleccionada
                     updateChartData();
                 }
             }).catch(error => {
