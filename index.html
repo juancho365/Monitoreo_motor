@@ -58,7 +58,7 @@
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
-        /* NUEVO: Controles de Navegación por Día */
+        /* Controles de Navegación por Día */
         .date-nav { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 8px; }
         .date-nav button { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--primary); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
         .date-nav button:hover { background: var(--primary); color: white; }
@@ -185,7 +185,7 @@
 
             <div id="local-tab" class="tab-content active">
                 
-                <!-- NUEVO: Controles de Navegación con Selector de Fecha -->
+                <!-- Controles de Navegación con Selector de Fecha -->
                 <div class="date-nav">
                     <button id="btn-prev-day" onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
                     
@@ -342,7 +342,7 @@
         let fetchIntervalId = null;
         
         let allHistoryData = []; 
-        let availableDates = []; // NUEVO: Almacena las fechas que tienen datos en formato YYYY-MM-DD
+        let availableDates = []; 
         let myLineChart = null; 
         
         let previousLastKey = null;
@@ -454,9 +454,6 @@
             return new Date(timestamp);
         }
 
-        // ====================================================================
-        // NUEVO: LÓGICA DE NAVEGACIÓN POR DÍAS CON DATOS
-        // ====================================================================
         function onDateSelectChange(dateStr) {
             if(!dateStr) return;
             const [y, m, d] = dateStr.split('-');
@@ -469,7 +466,6 @@
             let idx = availableDates.indexOf(currentStr);
             
             if (idx === -1) {
-                // Si la fecha actual no está en el arreglo, ir al más cercano
                 idx = 0;
             } else {
                 idx += offset;
@@ -686,7 +682,6 @@
         function updateChartData() {
             if (allHistoryData.length === 0) return;
 
-            // 1. Actualizar el selector y botones de navegación
             let currentDateStr = selectedDate.toLocaleDateString('en-CA');
             const dateSelector = document.getElementById('date-selector');
             
@@ -698,7 +693,6 @@
             document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
             document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
 
-            // 2. Filtrar datos para el día seleccionado
             let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
             let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
 
@@ -718,10 +712,29 @@
                 calcularPrediccion(recentTemps);
             }
 
-            // 3. Actualizar Gráfica
             const ctx = document.getElementById('myChart').getContext('2d');
             
-            let chartDataPoints = dayData.map(d => ({ x: d.date, y: d.temp }));
+            // --- LÓGICA PARA CORTAR LA LÍNEA EN HUECOS DE TIEMPO ---
+            let chartDataPoints = [];
+            const maxGapMs = 120000; // 2 minutos. Si hay un hueco mayor, la línea se corta.
+            let prevTime = null;
+
+            dayData.forEach(d => {
+                let currentTime = d.date.getTime();
+                
+                if (prevTime !== null) {
+                    let gap = currentTime - prevTime;
+                    if (gap > maxGapMs) {
+                        // Insertamos un punto nulo en la mitad del hueco para forzar el corte visual
+                        chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
+                    }
+                }
+                
+                chartDataPoints.push({ x: d.date, y: d.temp });
+                prevTime = currentTime;
+            });
+            // --------------------------------------------------------
+
             let projDataPoints = [];
 
             if (projectedFutureTime && projectedFutureTemp && dayData.length > 0) {
@@ -749,7 +762,7 @@
                 pointHoverBackgroundColor: '#0f172a', 
                 pointHoverBorderColor: gradientLine, 
                 pointHoverBorderWidth: 2,
-                spanGaps: false
+                spanGaps: false // <--- CRUCIAL: Hace que los nulos generen un espacio vacío
             };
 
             const datasetProyectado = {
@@ -776,12 +789,11 @@
                 myLineChart.data.datasets = [datasetReal, datasetProyectado];
                 myLineChart.options.scales.y.suggestedMin = dynamicMin; 
                 myLineChart.options.scales.y.suggestedMax = dynamicMax;
-                // ACTUALIZAMOS LOS LÍMITES DEL ZOOM Y EL RANGO DEL DÍA
                 myLineChart.options.scales.x.min = startOfDay.getTime();
                 myLineChart.options.scales.x.max = endOfDay.getTime();
                 myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
                 myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
-                myLineChart.resetZoom(); // Reseteamos el zoom para que encaje con el nuevo día
+                myLineChart.resetZoom(); 
                 myLineChart.update('none'); 
             } else {
                 myLineChart = new Chart(ctx, {
@@ -796,8 +808,8 @@
                         scales: { 
                             x: { 
                                 type: 'time', 
-                                min: startOfDay.getTime(), // LÍMITE IZQUIERDO DEL DÍA
-                                max: endOfDay.getTime(),   // LÍMITE DERECHO DEL DÍA
+                                min: startOfDay.getTime(), 
+                                max: endOfDay.getTime(),   
                                 time: { 
                                     unit: 'hour',
                                     displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
@@ -819,7 +831,7 @@
                             tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
                             zoom: { 
                                 limits: {
-                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } // LÍMITE DE ZOOM A 24H
+                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } 
                                 },
                                 pan: { enabled: true, mode: 'x', threshold: 5 }, 
                                 zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
@@ -858,14 +870,12 @@
                                 rawRecord: record
                             });
 
-                            // Guardar la fecha única (en formato YYYY-MM-DD para el selector)
                             datesSet.add(dateObj.toLocaleDateString('en-CA'));
                         }
                     });
 
                     allHistoryData.sort((a, b) => a.date - b.date);
                     
-                    // NUEVO: Actualizar arreglo de fechas disponibles y el SELECT
                     availableDates = Array.from(datesSet).sort();
                     const dateSelector = document.getElementById('date-selector');
                     
