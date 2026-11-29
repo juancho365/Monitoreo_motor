@@ -1,1065 +1,982 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema de Monitoreo Térmico - Red LoRa/Modbus</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
-    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Monitoreo Térmico - Red LoRa/Modbus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-    <style>
-        :root {
-            --bg-main: #f8fafc;
-            --bg-card: #ffffff;
-            --border-color: #e2e8f0;
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --primary: #0284c7;
-            --primary-hover: #0369a1;
-            --success: #16a34a;
-            --danger: #dc2626;
-            --warning: #ca8a04;
-            --predictive: #8b5cf6;
-        }
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Inter', sans-serif; background-color: var(--bg-main); color: var(--text-primary); display: flex; flex-direction: column; min-height: 100vh; }
+<style>
+:root {
+--bg-main: #f8fafc;
+--bg-card: #ffffff;
+--border-color: #e2e8f0;
+--text-primary: #0f172a;
+--text-secondary: #475569;
+--primary: #0284c7;
+--primary-hover: #0369a1;
+--success: #16a34a;
+--danger: #dc2626;
+--warning: #ca8a04;
+--predictive: #8b5cf6;
+}
 
-        header { background-color: #0f172a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid var(--primary); }
-        .header-title h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
-        .header-title p { font-size: 12px; color: #94a3b8; }
-        .system-status { display: flex; align-items: center; gap: 10px; background-color: rgba(255, 255, 255, 0.05); padding: 8px 15px; border-radius: 6px; font-size: 14px; }
-        .status-indicator { width: 10px; height: 10px; border-radius: 50%; background-color: var(--warning); display: inline-block; transition: background-color 0.3s; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', sans-serif; background-color: var(--bg-main); color: var(--text-primary); display: flex; flex-direction: column; min-height: 100vh; }
 
-        main { max-width: 1400px; width: 100%; margin: 30px auto; padding: 0 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; flex-grow: 1; }
+header { background-color: #0f172a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid var(--primary); }
+.header-title h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
+.header-title p { font-size: 12px; color: #94a3b8; }
+.system-status { display: flex; align-items: center; gap: 10px; background-color: rgba(255, 255, 255, 0.05); padding: 8px 15px; border-radius: 6px; font-size: 14px; }
+.status-indicator { width: 10px; height: 10px; border-radius: 50%; background-color: var(--warning); display: inline-block; transition: background-color 0.3s; }
 
-        .kpi-container { grid-column: span 4; display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; }
-        .card-kpi { background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
-        .kpi-header { display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 14px; font-weight: 500; }
-        .kpi-header i { color: var(--primary); font-size: 18px; }
-        .kpi-header .fa-brain { color: var(--predictive); }
-        .kpi-value { font-size: 30px; font-weight: 700; margin: 15px 0 5px 0; color: var(--text-primary); }
-        .kpi-footer { font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: 5px; }
+main { max-width: 1400px; width: 100%; margin: 30px auto; padding: 0 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; flex-grow: 1; }
 
-        .panel-large { grid-column: span 3; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 24px; }
-        .panel-sidebar { grid-column: span 1; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 25px; }
-        .panel-title { font-size: 16px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
+.kpi-container { grid-column: span 4; display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; }
+.card-kpi { background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+.kpi-header { display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 14px; font-weight: 500; }
+.kpi-header i { color: var(--primary); font-size: 18px; }
+.kpi-header .fa-brain { color: var(--predictive); }
+.kpi-value { font-size: 30px; font-weight: 700; margin: 15px 0 5px 0; color: var(--text-primary); }
+.kpi-footer { font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: 5px; }
 
-        .tabs-container { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 2px solid var(--border-color); }
-        .tab-btn { padding: 10px 20px; background: none; border: none; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
-        .tab-btn.active { color: var(--primary); border-bottom: 2px solid var(--primary); }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
+.panel-large { grid-column: span 3; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 24px; }
+.panel-sidebar { grid-column: span 1; background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 25px; }
+.panel-title { font-size: 16px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
 
-        .date-nav { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 8px; }
-        .date-nav button { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--primary); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
-        .date-nav button:hover { background: var(--primary); color: white; }
-        .date-nav select { padding: 8px 15px; border-radius: 6px; border: 1px solid var(--primary); font-weight: 600; font-family: inherit; color: var(--primary); background: white; cursor: pointer; outline: none; max-width: 250px;}
-        .date-nav button:disabled { opacity: 0.5; cursor: not-allowed; background: #e2e8f0; color: #94a3b8; border-color: #e2e8f0;}
+.tabs-container { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 2px solid var(--border-color); }
+.tab-btn { padding: 10px 20px; background: none; border: none; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+.tab-btn.active { color: var(--primary); border-bottom: 2px solid var(--primary); }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
 
-        .form-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
-        .form-group label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
-        .form-group input, .form-group select { padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; font-family: inherit; font-size: 14px; }
-        
-        .btn-action { background-color: var(--primary); color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 14px; width: 100%; transition: background-color 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px;}
-        .btn-action:hover { background-color: var(--primary-hover); }
-        .btn-success { background-color: var(--success); }
-        .btn-success:hover { background-color: #15803d; }
+        /* NUEVO: Controles de Navegación por Día */
+        /* Controles de Navegación por Día */
+.date-nav { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 8px; }
+.date-nav button { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--primary); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
+.date-nav button:hover { background: var(--primary); color: white; }
+.date-nav select { padding: 8px 15px; border-radius: 6px; border: 1px solid var(--primary); font-weight: 600; font-family: inherit; color: var(--primary); background: white; cursor: pointer; outline: none; max-width: 250px;}
+.date-nav button:disabled { opacity: 0.5; cursor: not-allowed; background: #e2e8f0; color: #94a3b8; border-color: #e2e8f0;}
 
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-        th { background-color: #f1f5f9; color: var(--text-secondary); text-align: left; padding: 12px; font-weight: 600; border-bottom: 2px solid var(--border-color); }
-        td { padding: 12px; border-bottom: 1px solid var(--border-color); }
-        .badge-register { background-color: #e0f2fe; color: #0369a1; padding: 4px 8px; border-radius: 4px; font-family: monospace; font-weight: 600; }
+.form-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
+.form-group label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+.form-group input, .form-group select { padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; font-family: inherit; font-size: 14px; }
 
-        .history-controls { display: flex; gap: 10px; margin-bottom: 15px; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px dashed var(--border-color); align-items: flex-end; flex-wrap: wrap; }
-        .history-controls .form-group { margin-bottom: 0; flex: 1; min-width: 120px; }
-        .table-container { max-height: 400px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; margin-bottom: 15px; }
-        .table-container thead th { position: sticky; top: 0; background-color: #f8fafc; z-index: 1; box-shadow: 0 2px 4px -2px rgba(0,0,0,0.1); }
-        
-        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-        .status-normal { background: #dcfce7; color: #166534; }
-        .status-warning { background: #fef08a; color: #854d0e; }
-        .status-alert { background: #fee2e2; color: #991b1b; }
+.btn-action { background-color: var(--primary); color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 14px; width: 100%; transition: background-color 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px;}
+.btn-action:hover { background-color: var(--primary-hover); }
+.btn-success { background-color: var(--success); }
+.btn-success:hover { background-color: #15803d; }
 
-        .firebase-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; background-color: #f8fafc; padding: 15px; border-radius: 6px; border: 1px dashed var(--border-color); }
-        .meta-item { font-size: 13px; color: var(--text-secondary); }
-        .meta-item strong { color: var(--text-primary); font-family: monospace; }
-        
-        .prediction-info { background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px; padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; position: relative; }
-        .trend-badge { position: absolute; top: 15px; right: 15px; background: #ede9fe; color: var(--predictive); padding: 5px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+th { background-color: #f1f5f9; color: var(--text-secondary); text-align: left; padding: 12px; font-weight: 600; border-bottom: 2px solid var(--border-color); }
+td { padding: 12px; border-bottom: 1px solid var(--border-color); }
+.badge-register { background-color: #e0f2fe; color: #0369a1; padding: 4px 8px; border-radius: 4px; font-family: monospace; font-weight: 600; }
 
-        .log-container { background-color: #0f172a; color: #38bdf8; font-family: monospace; font-size: 12px; padding: 15px; border-radius: 6px; height: 180px; overflow-y: auto; border: 1px solid #1e293b; }
-        .log-line { margin-bottom: 6px; line-height: 1.4; }
-        .log-time { color: #64748b; }
-        .log-warn { color: #f59e0b; }
-        .log-cloud { color: #10b981; }
-        .log-danger { color: #ef4444; }
-        .log-predict { color: #c084fc; }
+.history-controls { display: flex; gap: 10px; margin-bottom: 15px; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px dashed var(--border-color); align-items: flex-end; flex-wrap: wrap; }
+.history-controls .form-group { margin-bottom: 0; flex: 1; min-width: 120px; }
+.table-container { max-height: 400px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; margin-bottom: 15px; }
+.table-container thead th { position: sticky; top: 0; background-color: #f8fafc; z-index: 1; box-shadow: 0 2px 4px -2px rgba(0,0,0,0.1); }
 
-        footer { background-color: #ffffff; border-top: 1px solid var(--border-color); padding: 15px; text-align: center; font-size: 12px; color: var(--text-secondary); margin-top: auto; }
-        .panel-large, .table-container, table { overflow-x: auto; }
+.status-badge { padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.status-normal { background: #dcfce7; color: #166534; }
+.status-warning { background: #fef08a; color: #854d0e; }
+.status-alert { background: #fee2e2; color: #991b1b; }
 
-        @media (max-width: 1024px) {
-            main { grid-template-columns: repeat(2, 1fr); }
-            .kpi-container { grid-column: span 2; grid-template-columns: repeat(3, 1fr); }
-            .panel-large { grid-column: span 2; }
-            .panel-sidebar { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 20px;}
-            .panel-large[style*="grid-column: span 4"] { grid-column: span 2 !important; }
-        }
-        @media (max-width: 768px) {
-            header { flex-direction: column; align-items: flex-start; gap: 12px; padding: 15px; }
-            .system-status { flex-direction: column; align-items: flex-start; width: 100%; gap: 5px; }
-            main { display: flex; flex-direction: column; padding: 10px; margin: 15px auto; }
-            .kpi-container { grid-template-columns: repeat(2, 1fr); gap: 15px; }
-            .tabs-container { flex-wrap: wrap; }
-            .tab-btn { flex: 1; min-width: 120px; text-align: center; font-size: 13px; padding: 10px; }
-            .panel-sidebar { display: flex; flex-direction: column; gap: 20px; }
-            .history-controls { flex-direction: column; align-items: stretch; gap: 15px; }
-            .history-controls .form-group { width: 100%; margin-top: 0 !important; }
-            .firebase-meta-grid { grid-template-columns: 1fr; gap: 10px; }
-            .prediction-info { padding: 15px; }
-            .date-nav { flex-direction: column; }
-        }
-        @media (max-width: 480px) {
-            .kpi-container { grid-template-columns: 1fr; }
-            .tab-btn { min-width: 100%; }
-        }
-    </style>
+.firebase-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; background-color: #f8fafc; padding: 15px; border-radius: 6px; border: 1px dashed var(--border-color); }
+.meta-item { font-size: 13px; color: var(--text-secondary); }
+.meta-item strong { color: var(--text-primary); font-family: monospace; }
+
+.prediction-info { background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px; padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; position: relative; }
+.trend-badge { position: absolute; top: 15px; right: 15px; background: #ede9fe; color: var(--predictive); padding: 5px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+
+.log-container { background-color: #0f172a; color: #38bdf8; font-family: monospace; font-size: 12px; padding: 15px; border-radius: 6px; height: 180px; overflow-y: auto; border: 1px solid #1e293b; }
+.log-line { margin-bottom: 6px; line-height: 1.4; }
+.log-time { color: #64748b; }
+.log-warn { color: #f59e0b; }
+.log-cloud { color: #10b981; }
+.log-danger { color: #ef4444; }
+.log-predict { color: #c084fc; }
+
+footer { background-color: #ffffff; border-top: 1px solid var(--border-color); padding: 15px; text-align: center; font-size: 12px; color: var(--text-secondary); margin-top: auto; }
+.panel-large, .table-container, table { overflow-x: auto; }
+
+@media (max-width: 1024px) {
+main { grid-template-columns: repeat(2, 1fr); }
+.kpi-container { grid-column: span 2; grid-template-columns: repeat(3, 1fr); }
+.panel-large { grid-column: span 2; }
+.panel-sidebar { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 20px;}
+.panel-large[style*="grid-column: span 4"] { grid-column: span 2 !important; }
+}
+@media (max-width: 768px) {
+header { flex-direction: column; align-items: flex-start; gap: 12px; padding: 15px; }
+.system-status { flex-direction: column; align-items: flex-start; width: 100%; gap: 5px; }
+main { display: flex; flex-direction: column; padding: 10px; margin: 15px auto; }
+.kpi-container { grid-template-columns: repeat(2, 1fr); gap: 15px; }
+.tabs-container { flex-wrap: wrap; }
+.tab-btn { flex: 1; min-width: 120px; text-align: center; font-size: 13px; padding: 10px; }
+.panel-sidebar { display: flex; flex-direction: column; gap: 20px; }
+.history-controls { flex-direction: column; align-items: stretch; gap: 15px; }
+.history-controls .form-group { width: 100%; margin-top: 0 !important; }
+.firebase-meta-grid { grid-template-columns: 1fr; gap: 10px; }
+.prediction-info { padding: 15px; }
+.date-nav { flex-direction: column; }
+}
+@media (max-width: 480px) {
+.kpi-container { grid-template-columns: 1fr; }
+.tab-btn { min-width: 100%; }
+}
+</style>
 </head>
 <body>
-    <header>
-        <div class="header-title">
-            <h1>Sistema de Monitoreo de Temperatura en Zonas Remotas</h1>
-            <p>Proyecto de Grado | Universidad de los Llanos</p>
-        </div>
-        <div class="system-status">
-            <span class="status-indicator" id="global-status-dot"></span>
-            <span id="global-status-text">ESTADO: INICIANDO CONEXIÓN...</span>
-            <span style="color: #64748b; margin-left: 10px;">| Gateway: Nodo Central Barcelona</span>
-        </div>
-    </header>
+<header>
+<div class="header-title">
+<h1>Sistema de Monitoreo de Temperatura en Zonas Remotas</h1>
+<p>Proyecto de Grado | Universidad de los Llanos</p>
+</div>
+<div class="system-status">
+<span class="status-indicator" id="global-status-dot"></span>
+<span id="global-status-text">ESTADO: INICIANDO CONEXIÓN...</span>
+<span style="color: #64748b; margin-left: 10px;">| Gateway: Nodo Central Barcelona</span>
+</div>
+</header>
 
-    <main>
-        <div class="kpi-container">
-            <div class="card-kpi">
-                <div class="kpi-header"><span>TEMPERATURA ACTUAL</span><i class="fa-solid fa-thermometer-half"></i></div>
-                <div class="kpi-value" id="kpi-temp">-- °C</div>
-                <div class="kpi-footer">Sensor: MAX6675 + Termocupla Tipo K</div>
-            </div>
-            <div class="card-kpi">
-                <div class="kpi-header"><span>POTENCIA DE SEÑAL</span><i class="fa-solid fa-tower-broadcast"></i></div>
-                <div class="kpi-value" id="kpi-rssi">-- dBm</div>
-                <div class="kpi-footer">Enlace Inalámbrico: LoRa 915 MHz</div>
-            </div>
-            <div class="card-kpi">
-                <div class="kpi-header"><span>ESTADO FIREBASE</span><i class="fa-solid fa-database"></i></div>
-                <div class="kpi-value" id="kpi-cloud-status" style="color: var(--warning);">ESPERANDO</div>
-                <div class="kpi-footer">Servidor: Google RTDB</div>
-            </div>
-            <div class="card-kpi">
-                <div class="kpi-header"><span>PERIODO TRANSMISIÓN</span><i class="fa-solid fa-clock"></i></div>
-                <div class="kpi-value" id="kpi-interval">15 s</div>
-                <div class="kpi-footer">Configurado mediante Downlink</div>
-            </div>
-            <div class="card-kpi" style="border-color: #ddd6fe; background-color: #faf5ff;">
-                <div class="kpi-header"><span>TIEMPO AL UMBRAL</span><i class="fa-solid fa-brain"></i></div>
-                <div class="kpi-value" id="kpi-prediction" style="color: var(--predictive);">-- min</div>
-                <div class="kpi-footer">Regresión Lineal Predictiva</div>
-            </div>
-        </div>
+<main>
+<div class="kpi-container">
+<div class="card-kpi">
+<div class="kpi-header"><span>TEMPERATURA ACTUAL</span><i class="fa-solid fa-thermometer-half"></i></div>
+<div class="kpi-value" id="kpi-temp">-- °C</div>
+<div class="kpi-footer">Sensor: MAX6675 + Termocupla Tipo K</div>
+</div>
+<div class="card-kpi">
+<div class="kpi-header"><span>POTENCIA DE SEÑAL</span><i class="fa-solid fa-tower-broadcast"></i></div>
+<div class="kpi-value" id="kpi-rssi">-- dBm</div>
+<div class="kpi-footer">Enlace Inalámbrico: LoRa 915 MHz</div>
+</div>
+<div class="card-kpi">
+<div class="kpi-header"><span>ESTADO FIREBASE</span><i class="fa-solid fa-database"></i></div>
+<div class="kpi-value" id="kpi-cloud-status" style="color: var(--warning);">ESPERANDO</div>
+<div class="kpi-footer">Servidor: Google RTDB</div>
+</div>
+<div class="card-kpi">
+<div class="kpi-header"><span>PERIODO TRANSMISIÓN</span><i class="fa-solid fa-clock"></i></div>
+<div class="kpi-value" id="kpi-interval">15 s</div>
+<div class="kpi-footer">Configurado mediante Downlink</div>
+</div>
+<div class="card-kpi" style="border-color: #ddd6fe; background-color: #faf5ff;">
+<div class="kpi-header"><span>TIEMPO AL UMBRAL</span><i class="fa-solid fa-brain"></i></div>
+<div class="kpi-value" id="kpi-prediction" style="color: var(--predictive);">-- min</div>
+<div class="kpi-footer">Regresión Lineal (Predicción)</div>
+</div>
+</div>
 
-        <div class="panel-large">
-            <div class="tabs-container">
-                <button class="tab-btn active" onclick="switchTab('local-tab', this)"><i class="fa-solid fa-chart-area"></i> Gráfica en Tiempo Real</button>
-                <button class="tab-btn" onclick="switchTab('firebase-tab', this)"><i class="fa-solid fa-bolt"></i> Análisis Predictivo</button>
-                <button class="tab-btn" onclick="switchTab('history-tab', this); checkAndLoadHistory();"><i class="fa-solid fa-table-list"></i> Historial de Datos</button>
-            </div>
+<div class="panel-large">
+<div class="tabs-container">
+<button class="tab-btn active" onclick="switchTab('local-tab', this)"><i class="fa-solid fa-chart-area"></i> Gráfica en Tiempo Real</button>
+<button class="tab-btn" onclick="switchTab('firebase-tab', this)"><i class="fa-solid fa-bolt"></i> Análisis Predictivo</button>
+<button class="tab-btn" onclick="switchTab('history-tab', this); checkAndLoadHistory();"><i class="fa-solid fa-table-list"></i> Historial de Datos</button>
+</div>
 
-            <div id="local-tab" class="tab-content active">
-                
-                <div class="date-nav">
-                    <button id="btn-prev-day" onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
-                    
-                    <select id="date-selector" onchange="onDateSelectChange(this.value)">
-                        <option value="">Cargando días...</option>
-                    </select>
+<div id="local-tab" class="tab-content active">
 
-                    <button id="btn-next-day" onclick="changeDay(1)">Día Siguiente <i class="fa-solid fa-chevron-right"></i></button>
-                    <button onclick="goToLatest()" style="background: var(--predictive); color: white; border: none;"><i class="fa-solid fa-clock-rotate-left"></i> Ir al Último Día</button>
-                </div>
+                <!-- NUEVO: Controles de Navegación con Selector de Fecha -->
+                <!-- Controles de Navegación con Selector de Fecha -->
+<div class="date-nav">
+<button id="btn-prev-day" onclick="changeDay(-1)"><i class="fa-solid fa-chevron-left"></i> Día Anterior</button>
 
-                <div style="height: 320px; width: 100%; position: relative;">
-                    <button onclick="if(myLineChart) myLineChart.resetZoom()" style="position: absolute; top: -40px; right: 10px; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-secondary); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; z-index: 10;">
-                        <i class="fa-solid fa-compress"></i> Resetear Zoom
-                    </button>
-                    <canvas id="myChart" style="touch-action: none;"></canvas>
-                </div>
-            </div>
+<select id="date-selector" onchange="onDateSelectChange(this.value)">
+<option value="">Cargando días...</option>
+</select>
 
-            <div id="firebase-tab" class="tab-content">
-                <div class="firebase-meta-grid">
-                    <div class="meta-item">Proyecto: <strong id="fb-project">monitoreo-lora</strong></div>
-                    <div class="meta-item">Región: <strong>us-central1</strong></div>
-                    <div class="meta-item">Último Sync: <strong id="fb-last-sync">--:--:--</strong></div>
-                </div>
-                <div class="prediction-info">
-                    <div class="trend-badge" id="trend-historical"><i class="fa-solid fa-clock-rotate-left"></i> Tendencia (1h): -- °C</div>
-                    <i class="fa-solid fa-chart-line" style="font-size: 32px; color: var(--predictive);"></i>
-                    <h3 style="color: var(--text-primary);">Modelo de Predicción Térmica Activo</h3>
-                    <p style="color: var(--text-secondary); font-size: 14px; max-width: 600px;">
-                        El sistema analiza los últimos 10 minutos de telemetría en tiempo real. Calcula la tasa de incremento (regresión lineal) y la proyecta visualmente en la gráfica. Si detecta un estancamiento en la recepción de datos, suspenderá la predicción para evitar falsas alarmas.
-                    </p>
-                    <div style="margin-top: 10px; font-family: monospace; background: #fff; padding: 10px; border-radius: 4px; border: 1px solid #e2e8f0;">
-                        Tasa de cambio actual: <strong id="pred-slope" style="color: var(--predictive);">0.00 °C/min</strong>
-                    </div>
-                </div>
-            </div>
+<button id="btn-next-day" onclick="changeDay(1)">Día Siguiente <i class="fa-solid fa-chevron-right"></i></button>
+<button onclick="goToLatest()" style="background: var(--predictive); color: white; border: none;"><i class="fa-solid fa-clock-rotate-left"></i> Ir al Último Día</button>
+</div>
 
-            <div id="history-tab" class="tab-content">
-                <div class="history-controls">
-                    <div class="form-group">
-                        <label>Fecha Inicial</label>
-                        <input type="date" id="filter-start-date" title="Día/Mes/Año">
-                    </div>
-                    <div class="form-group">
-                        <label>Hora Inicial</label>
-                        <input type="time" id="filter-start-time">
-                    </div>
-                    <div class="form-group">
-                        <label>Fecha Final</label>
-                        <input type="date" id="filter-end-date" title="Día/Mes/Año">
-                    </div>
-                    <div class="form-group">
-                        <label>Hora Final</label>
-                        <input type="time" id="filter-end-time">
-                    </div>
-                    <div class="form-group" style="display: flex; justify-content: center; min-width: 150px;">
-                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 25px; color: var(--danger); font-weight: 600;">
-                            <input type="checkbox" id="filter-alerts" style="width: 16px; height: 16px;">
-                            <i class="fa-solid fa-triangle-exclamation"></i> Solo Alertas
-                        </label>
-                    </div>
-                    <div style="display: flex; gap: 5px;">
-                        <button class="btn-action" style="width: auto; padding: 10px 15px;" onclick="renderHistoryTable()" title="Filtrar">
-                            <i class="fa-solid fa-filter"></i>
-                        </button>
-                        <button class="btn-action" style="width: auto; padding: 10px 15px; background-color: var(--warning);" onclick="clearFilters()" title="Limpiar Filtros">
-                            <i class="fa-solid fa-eraser"></i>
-                        </button>
-                        <button class="btn-action" style="width: auto; padding: 10px 15px; background-color: var(--text-secondary);" onclick="forceReloadHistory()" title="Recargar DB">
-                            <i class="fa-solid fa-rotate-right"></i>
-                        </button>
-                    </div>
-                </div>
-                
-                <div class="table-container">
-                    <table id="history-table">
-                        <thead>
-                            <tr>
-                                <th>Fecha</th>
-                                <th>Hora</th>
-                                <th>Temperatura</th>
-                                <th>Nivel de Señal (RSSI)</th>
-                                <th>Estado del Motor</th>
-                            </tr>
-                        </thead>
-                        <tbody id="history-tbody">
-                            <tr><td colspan="5" style="text-align: center; color: var(--text-secondary);">Haz clic en "Historial de Datos" para cargar desde la nube.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <button class="btn-action btn-success" onclick="exportToCSV()" style="max-width: 200px; float: right;">
-                    <i class="fa-solid fa-file-csv"></i> Descargar Reporte CSV
-                </button>
-                <div style="clear: both;"></div>
-            </div>
-        </div>
+<div style="height: 320px; width: 100%; position: relative;">
+<button onclick="if(myLineChart) myLineChart.resetZoom()" style="position: absolute; top: -40px; right: 10px; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-secondary); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; z-index: 10;">
+<i class="fa-solid fa-compress"></i> Resetear Zoom
+</button>
+<canvas id="myChart" style="touch-action: none;"></canvas>
+</div>
+</div>
 
-        <div class="panel-sidebar">
-            <div>
-                <h2 class="panel-title"><i class="fa-solid fa-sliders"></i> Parámetros de Alerta</h2>
-                <div class="form-group">
-                    <label for="input-threshold">Umbral Crítico (°C)</label>
-                    <input type="number" id="input-threshold" value="75" min="40" max="120">
-                </div>
-                <div class="form-group">
-                    <label for="select-interval">Intervalo de Muestreo</label>
-                    <select id="select-interval">
-                        <option value="5">5 Segundos</option>
-                        <option value="15" selected>15 Segundos</option>
-                        <option value="30">30 Segundos</option>
-                    </select>
-                </div>
-                <button class="btn-action" onclick="updateParameters()"><i class="fa-solid fa-floppy-disk"></i> Guardar y Aplicar</button>
-            </div>
-            
-            <div>
-                <h2 class="panel-title"><i class="fa-solid fa-terminal"></i> Tráfico de Red</h2>
-                <div class="log-container" id="log-box"></div>
-            </div>
-        </div>
+<div id="firebase-tab" class="tab-content">
+<div class="firebase-meta-grid">
+<div class="meta-item">Proyecto: <strong id="fb-project">monitoreo-lora</strong></div>
+<div class="meta-item">Región: <strong>us-central1</strong></div>
+<div class="meta-item">Último Sync: <strong id="fb-last-sync">--:--:--</strong></div>
+</div>
+<div class="prediction-info">
+<div class="trend-badge" id="trend-historical"><i class="fa-solid fa-clock-rotate-left"></i> Tendencia (1h): -- °C</div>
+<i class="fa-solid fa-chart-line" style="font-size: 32px; color: var(--predictive);"></i>
+<h3 style="color: var(--text-primary);">Modelo de Predicción Térmica Activo</h3>
+<p style="color: var(--text-secondary); font-size: 14px; max-width: 600px;">
+El sistema analiza los últimos datos almacenados en Firebase para calcular la tasa de incremento de temperatura (pendiente). Si el algoritmo detecta una tendencia al alza sostenida, estima el tiempo exacto en el que el motor alcanzará el umbral crítico de <strong id="pred-threshold-display">75°C</strong> y lo proyecta visualmente en la gráfica.
+</p>
+<div style="margin-top: 10px; font-family: monospace; background: #fff; padding: 10px; border-radius: 4px; border: 1px solid #e2e8f0;">
+Tasa de cambio actual: <strong id="pred-slope" style="color: var(--predictive);">0.00 °C/seg</strong>
+</div>
+</div>
+</div>
 
-        <div class="panel-large" style="grid-column: span 4;">
-            <h2 class="panel-title"><i class="fa-solid fa-microchip"></i> Registro de Datos Protocolo Modbus RTU (Esclavo ID: 01)</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Dirección</th>
-                        <th>Nombre de Variable</th>
-                        <th>Tipo de Dato</th>
-                        <th>Valor en Memoria</th>
-                        <th>Descripción Física</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr><td><span class="badge-register">40001</span></td><td><code>REG_MOTOR_TEMP</code></td><td>16-bit Unsigned Short</td><td id="modbus-40001" style="font-weight: 600;">0</td><td>Temperatura leída escalada (Valor × 0.1 °C)</td></tr>
-                    <tr><td><span class="badge-register">40002</span></td><td><code>REG_LORA_RSSI</code></td><td>16-bit Signed Integer</td><td id="modbus-40002" style="font-weight: 600;">0</td><td>Nivel de potencia de señal de RF recibida (dBm)</td></tr>
-                    <tr><td><span class="badge-register">40003</span></td><td><code>REG_SYS_STATUS</code></td><td>16-bit Binary Mask</td><td id="modbus-40003" style="font-weight: 600;">1</td><td>Código de estado: [1: Normal] [2: Advertencia] [3: Alerta]</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </main>
+<div id="history-tab" class="tab-content">
+<div class="history-controls">
+<div class="form-group">
+<label>Fecha Inicial</label>
+<input type="date" id="filter-start-date" title="Día/Mes/Año">
+</div>
+<div class="form-group">
+<label>Hora Inicial</label>
+<input type="time" id="filter-start-time">
+</div>
+<div class="form-group">
+<label>Fecha Final</label>
+<input type="date" id="filter-end-date" title="Día/Mes/Año">
+</div>
+<div class="form-group">
+<label>Hora Final</label>
+<input type="time" id="filter-end-time">
+</div>
+<div class="form-group" style="display: flex; justify-content: center; min-width: 150px;">
+<label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 25px; color: var(--danger); font-weight: 600;">
+<input type="checkbox" id="filter-alerts" style="width: 16px; height: 16px;">
+<i class="fa-solid fa-triangle-exclamation"></i> Solo Alertas
+</label>
+</div>
+<div style="display: flex; gap: 5px;">
+<button class="btn-action" style="width: auto; padding: 10px 15px;" onclick="renderHistoryTable()" title="Filtrar">
+<i class="fa-solid fa-filter"></i>
+</button>
+<button class="btn-action" style="width: auto; padding: 10px 15px; background-color: var(--warning);" onclick="clearFilters()" title="Limpiar Filtros">
+<i class="fa-solid fa-eraser"></i>
+</button>
+<button class="btn-action" style="width: auto; padding: 10px 15px; background-color: var(--text-secondary);" onclick="forceReloadHistory()" title="Recargar DB">
+<i class="fa-solid fa-rotate-right"></i>
+</button>
+</div>
+</div>
 
-    <footer>
-        Proyecto de Grado - Sustentación Técnica | Integrantes: Daniel F. Bohórquez & Juan D. Rodríguez | Cod: FO-INV-16
-    </footer>
+<div class="table-container">
+<table id="history-table">
+<thead>
+<tr>
+<th>Fecha</th>
+<th>Hora</th>
+<th>Temperatura</th>
+<th>Nivel de Señal (RSSI)</th>
+<th>Estado del Motor</th>
+</tr>
+</thead>
+<tbody id="history-tbody">
+<tr><td colspan="5" style="text-align: center; color: var(--text-secondary);">Haz clic en "Historial de Datos" para cargar desde la nube.</td></tr>
+</tbody>
+</table>
+</div>
+<button class="btn-action btn-success" onclick="exportToCSV()" style="max-width: 200px; float: right;">
+<i class="fa-solid fa-file-csv"></i> Descargar Reporte CSV
+</button>
+<div style="clear: both;"></div>
+</div>
+</div>
 
-    <script>
-        // ====================================================================
-        // BLINDAJE GLOBAL: Si algo falla, lo atrapamos y lo mostramos en el Log
-        // ====================================================================
-        window.addEventListener('error', function(e) {
-            const logBox = document.getElementById('log-box');
-            if (logBox) {
-                logBox.innerHTML += `<div class="log-line log-danger">[ERROR SISTEMA] ${e.message} en línea ${e.lineno}</div>`;
-            }
-            console.error("Error crítico atrapado:", e);
-        });
+<div class="panel-sidebar">
+<div>
+<h2 class="panel-title"><i class="fa-solid fa-sliders"></i> Parámetros de Alerta</h2>
+<div class="form-group">
+<label for="input-threshold">Umbral Crítico (°C)</label>
+<input type="number" id="input-threshold" value="75" min="40" max="120">
+</div>
+<div class="form-group">
+<label for="select-interval">Intervalo de Muestreo</label>
+<select id="select-interval">
+<option value="5">5 Segundos</option>
+<option value="15" selected>15 Segundos</option>
+<option value="30">30 Segundos</option>
+</select>
+</div>
+<button class="btn-action" onclick="updateParameters()"><i class="fa-solid fa-floppy-disk"></i> Guardar y Aplicar</button>
+</div>
 
-        const FIREBASE_REALTIME_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json?orderBy=\"$key\"&limitToLast=5000";
-        const FIREBASE_FULL_HISTORY_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json";
-        
-        let currentThreshold = 75;
-        let samplingInterval = 15;
-        let fetchIntervalId = null;
-        
-        let allHistoryData = []; 
+<div>
+<h2 class="panel-title"><i class="fa-solid fa-terminal"></i> Tráfico de Red</h2>
+<div class="log-container" id="log-box"></div>
+</div>
+</div>
+
+<div class="panel-large" style="grid-column: span 4;">
+<h2 class="panel-title"><i class="fa-solid fa-microchip"></i> Registro de Datos Protocolo Modbus RTU (Esclavo ID: 01)</h2>
+<table>
+<thead>
+<tr>
+<th>Dirección</th>
+<th>Nombre de Variable</th>
+<th>Tipo de Dato</th>
+<th>Valor en Memoria</th>
+<th>Descripción Física</th>
+</tr>
+</thead>
+<tbody>
+<tr><td><span class="badge-register">40001</span></td><td><code>REG_MOTOR_TEMP</code></td><td>16-bit Unsigned Short</td><td id="modbus-40001" style="font-weight: 600;">0</td><td>Temperatura leída escalada (Valor × 0.1 °C)</td></tr>
+<tr><td><span class="badge-register">40002</span></td><td><code>REG_LORA_RSSI</code></td><td>16-bit Signed Integer</td><td id="modbus-40002" style="font-weight: 600;">0</td><td>Nivel de potencia de señal de RF recibida (dBm)</td></tr>
+<tr><td><span class="badge-register">40003</span></td><td><code>REG_SYS_STATUS</code></td><td>16-bit Binary Mask</td><td id="modbus-40003" style="font-weight: 600;">1</td><td>Código de estado: [1: Normal] [2: Advertencia] [3: Alerta]</td></tr>
+</tbody>
+</table>
+</div>
+</main>
+
+<footer>
+Proyecto de Grado - Sustentación Técnica | Integrantes: Daniel F. Bohórquez & Juan D. Rodríguez | Cod: FO-INV-16
+</footer>
+
+<script>
+const FIREBASE_REALTIME_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json?orderBy=\"$key\"&limitToLast=5000";
+const FIREBASE_FULL_HISTORY_URL = "https://monitoreo-lora-default-rtdb.firebaseio.com/Nodo1.json";
+
+let currentThreshold = 75;
+let samplingInterval = 15;
+let fetchIntervalId = null;
+
+let allHistoryData = []; 
+        let availableDates = []; // NUEVO: Almacena las fechas que tienen datos en formato YYYY-MM-DD
         let availableDates = []; 
-        let myLineChart = null; 
-        
-        let previousLastKey = null;
-        let staleCounter = 0;
-        const MAX_STALE_CYCLES = 2; 
-
-        let fullDatabaseRecords = [];
-        let isHistoryLoaded = false;
-        
-        let projectedFutureTime = null;
-        let projectedFutureTemp = null;
-        let notificationSent = false;
-
-        let selectedDate = new Date(); 
-        let latestDataDate = null; 
-
-        function requestNotificationPermission() {
-            if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
-                Notification.requestPermission();
-            }
-        }
-
-        function loadSavedParameters() {
-            const savedThreshold = localStorage.getItem('lora_threshold');
-            const savedInterval = localStorage.getItem('lora_interval');
-            if (savedThreshold) {
-                currentThreshold = parseFloat(savedThreshold);
-                document.getElementById('input-threshold').value = currentThreshold;
-                document.getElementById('pred-threshold-display').innerText = currentThreshold + "°C";
-            }
-            if (savedInterval) {
-                samplingInterval = parseInt(savedInterval);
-                document.getElementById('select-interval').value = samplingInterval;
-                document.getElementById('kpi-interval').innerText = samplingInterval + " s";
-            }
-        }
-
-        function updateParameters() {
-            const thresholdInput = document.getElementById('input-threshold').value;
-            const intervalSelect = document.getElementById('select-interval').value;
-            currentThreshold = parseFloat(thresholdInput);
-            samplingInterval = parseInt(intervalSelect);
-            
-            localStorage.setItem('lora_threshold', currentThreshold);
-            localStorage.setItem('lora_interval', samplingInterval);
-            document.getElementById('kpi-interval').innerText = samplingInterval + " s";
-            document.getElementById('pred-threshold-display').innerText = currentThreshold + "°C";
-            addLog(`PARÁMETROS GUARDADOS: Umbral en ${currentThreshold}°C | Ciclo: ${samplingInterval}s`, 'warn');
-            
-            notificationSent = false; 
-            
-            if(allHistoryData.length > 0) {
-                updateChartData();
-            }
-            if(isHistoryLoaded) renderHistoryTable();
-            startFetching();
-        }
-
-        function switchTab(tabId, element) {
-            const contents = document.querySelectorAll('.tab-content');
-            const buttons = document.querySelectorAll('.tab-btn');
-            contents.forEach(content => content.classList.remove('active'));
-            buttons.forEach(btn => btn.classList.remove('active'));
-            document.getElementById(tabId).classList.add('active');
-            element.classList.add('active');
-        }
-
-        function addLog(message, type = 'info') {
-            const logBox = document.getElementById('log-box');
-            if (!logBox) return;
-            const now = new Date();
-            const timeStr = now.toTimeString().split(' ')[0];
-            let classStr = '';
-            if (type === 'warn') classStr = 'log-warn';
-            if (type === 'danger') classStr = 'log-danger';
-            if (type === 'cloud') classStr = 'log-cloud';
-            if (type === 'predict') classStr = 'log-predict';
-            logBox.innerHTML += `<div class="log-line"><span class="log-time">[${timeStr}]</span> <span class="${classStr}">${message}</span></div>`;
-            logBox.scrollTop = logBox.scrollHeight;
-        }
-
-        function evaluateSystemStatus(currentTemp) {
-            const modbusStatus = document.getElementById('modbus-40003');
-            if (!modbusStatus) return;
-            if (currentTemp >= currentThreshold) {
-                modbusStatus.innerText = "3"; 
-                if (!notificationSent && "Notification" in window && Notification.permission === "granted") {
-                    new Notification("¡ALERTA TÉRMICA - Mantenimiento Requerido!", {
-                        body: `El motor ha superado el umbral crítico alcanzando ${currentTemp}°C.`,
-                        icon: "https://cdn-icons-png.flaticon.com/512/1076/1076335.png"
-                    });
-                    notificationSent = true;
-                }
-                return true;
-            } else if (currentTemp >= (currentThreshold - 5)) {
-                modbusStatus.innerText = "2"; 
-                notificationSent = false;
-                return false;
-            } else {
-                modbusStatus.innerText = "1"; 
-                notificationSent = false;
-                return false;
-            }
-        }
-
-        function decodeFirebaseKeyToDate(pushId) {
-            if (!pushId || !pushId.startsWith('-')) return null;
-            try {
-                const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
-                let timestamp = 0;
-                for (let i = 0; i < 8; i++) timestamp = timestamp * 64 + PUSH_CHARS.indexOf(pushId.charAt(i));
-                return new Date(timestamp);
-            } catch (e) {
-                return null;
-            }
-        }
-
-        function onDateSelectChange(dateStr) {
-            if(!dateStr) return;
-            try {
-                const [y, m, d] = dateStr.split('-');
-                selectedDate = new Date(y, m - 1, d);
-                updateChartData();
-            } catch (e) {
-                addLog("Error al seleccionar fecha: " + e.message, 'danger');
-            }
-        }
-
-        function changeDay(offset) {
-            try {
-                let currentStr = selectedDate.toLocaleDateString('en-CA');
-                let idx = availableDates.indexOf(currentStr);
-                
-                if (idx === -1) {
-                    idx = 0;
-                } else {
-                    idx += offset;
-                }
-                
-                if (idx >= 0 && idx < availableDates.length) {
-                    const [y, m, d] = availableDates[idx].split('-');
-                    selectedDate = new Date(y, m - 1, d);
-                    updateChartData();
-                }
-            } catch (e) {
-                addLog("Error al cambiar de día: " + e.message, 'danger');
-            }
-        }
-
-        function goToLatest() {
-            if (latestDataDate) {
-                selectedDate = new Date(latestDataDate);
-                updateChartData();
-            }
-        }
-
-        function isSameDay(d1, d2) {
-            if (!d1 || !d2) return false;
-            return d1.getFullYear() === d2.getFullYear() &&
-                   d1.getMonth() === d2.getMonth() &&
-                   d1.getDate() === d2.getDate();
-        }
-
-        function checkAndLoadHistory() {
-            if (!isHistoryLoaded) forceReloadHistory();
-        }
-
-        function forceReloadHistory() {
-            const tbody = document.getElementById('history-tbody');
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;"><i class="fa-solid fa-circle-notch fa-spin"></i> Descargando base de datos...</td></tr>';
-            
-            fetch(FIREBASE_FULL_HISTORY_URL)
-                .then(res => res.json())
-                .then(data => {
-                    fullDatabaseRecords = [];
-                    if (data) {
-                        const keys = Object.keys(data);
-                        keys.forEach(key => {
-                            const record = data[key];
-                            if (typeof record !== 'object' || record === null) return;
-                            
-                            let tempValue = parseFloat(record.temperatura || record.temp || record.field1);
-                            if(!isNaN(tempValue) && tempValue > -100) {
-                                let dateObj;
-                                if (record.timestamp && !isNaN(Number(record.timestamp))) {
-                                    dateObj = new Date(Number(record.timestamp)); 
-                                } else {
-                                    dateObj = decodeFirebaseKeyToDate(key);
-                                }
-                                if(!dateObj || isNaN(dateObj.getTime())) dateObj = new Date(); 
-                                
-                                record._internalDate = dateObj;
-                                record._key = key;
-                                fullDatabaseRecords.push(record);
-                            }
-                        });
-                        fullDatabaseRecords.sort((a, b) => b._internalDate - a._internalDate);
-                    }
-                    isHistoryLoaded = true;
-                    renderHistoryTable();
-                    calcularTendenciaHistorica();
-                    addLog(`Historial descargado: ${fullDatabaseRecords.length} registros.`, 'info');
-                })
-                .catch(err => {
-                    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: red;">Error: ${err.message}</td></tr>`;
-                    addLog("Error al descargar historial: " + err.message, 'danger');
-                });
-        }
-
-        function calcularTendenciaHistorica() {
-            if(fullDatabaseRecords.length < 50) return;
-            const ahora = new Date();
-            const haceUnaHora = new Date(ahora.getTime() - 60 * 60 * 1000);
-            const haceDosHoras = new Date(ahora.getTime() - 120 * 60 * 1000);
-            
-            let tempsHoraActual = fullDatabaseRecords.filter(r => r._internalDate >= haceUnaHora).map(r => parseFloat(r.temperatura || r.temp || r.field1));
-            let tempsHoraAnterior = fullDatabaseRecords.filter(r => r._internalDate >= haceDosHoras && r._internalDate < haceUnaHora).map(r => parseFloat(r.temperatura || r.temp || r.field1));
-            
-            if(tempsHoraActual.length > 0 && tempsHoraAnterior.length > 0) {
-                let promActual = tempsHoraActual.reduce((a,b) => a+b, 0) / tempsHoraActual.length;
-                let promAnterior = tempsHoraAnterior.reduce((a,b) => a+b, 0) / tempsHoraAnterior.length;
-                let delta = promActual - promAnterior;
-                
-                let badge = document.getElementById('trend-historical');
-                badge.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> Tendencia (1h): ${delta > 0 ? '+' : ''}${delta.toFixed(1)} °C`;
-                if(delta > 3) { badge.style.color = "var(--danger)"; badge.style.background = "#fee2e2"; }
-                else if (delta < 0) { badge.style.color = "var(--success)"; badge.style.background = "#dcfce7"; }
-            }
-        }
-
-        function clearFilters() {
-            document.getElementById('filter-start-date').value = '';
-            document.getElementById('filter-start-time').value = '';
-            document.getElementById('filter-end-date').value = '';
-            document.getElementById('filter-end-time').value = '';
-            document.getElementById('filter-alerts').checked = false;
-            renderHistoryTable();
-        }
-
-        function renderHistoryTable() {
-            if (!isHistoryLoaded) return;
-            const tbody = document.getElementById('history-tbody');
-            if (!tbody) return;
-            
-            const startDateStr = document.getElementById('filter-start-date').value;
-            const startTimeStr = document.getElementById('filter-start-time').value || '00:00:00';
-            const endDateStr = document.getElementById('filter-end-date').value;
-            const endTimeStr = document.getElementById('filter-end-time').value || '23:59:59';
-            const onlyAlerts = document.getElementById('filter-alerts').checked;
-
-            let startDate = null;
-            if(startDateStr) startDate = new Date(`${startDateStr}T${startTimeStr.length === 5 ? startTimeStr + ':00' : startTimeStr}`);
-            let endDate = null;
-            if(endDateStr) endDate = new Date(`${endDateStr}T${endTimeStr.length === 5 ? endTimeStr + ':59' : endTimeStr}`);
-
-            tbody.innerHTML = '';
-            let rowsRendered = 0;
-
-            for (let i = 0; i < fullDatabaseRecords.length; i++) {
-                const record = fullDatabaseRecords[i];
-                const temp = parseFloat(record.temperatura || record.temp || record.field1) || 0;
-                const rssi = parseInt(record.rssi || record.field2) || 0;
-                const dateObj = record._internalDate;
-
-                if (onlyAlerts && temp < currentThreshold) continue;
-                if (startDate && dateObj < startDate) continue;
-                if (endDate && dateObj > endDate) continue;
-
-                let statusHtml = `<span class="status-badge status-normal"><i class="fa-solid fa-check"></i> Normal</span>`;
-                if (temp >= currentThreshold) statusHtml = `<span class="status-badge status-alert"><i class="fa-solid fa-triangle-exclamation"></i> Crítico</span>`;
-                else if (temp >= (currentThreshold - 5)) statusHtml = `<span class="status-badge status-warning"><i class="fa-solid fa-bell"></i> Advertencia</span>`;
-
-                const dateStr = dateObj.toLocaleDateString('es-CO');
-                const timeStr = dateObj.toLocaleTimeString('es-CO');
-
-                const tr = document.createElement('tr');
-                tr.innerHTML = `<td>${dateStr}</td><td>${timeStr}</td><td style="font-weight: 600; color: ${temp >= currentThreshold ? 'var(--danger)' : 'inherit'};">${temp.toFixed(1)} °C</td><td>${rssi} dBm</td><td>${statusHtml}</td>`;
-                tbody.appendChild(tr);
-                rowsRendered++;
-            }
-            if(rowsRendered === 0) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-secondary);">No se encontraron registros.</td></tr>';
-        }
-
-        function exportToCSV() {
-            let csvContent = "data:text/csv;charset=utf-8,Fecha,Hora,Temperatura (C),Nivel de Senal RSSI (dBm),Estado del Motor\n";
-            const rows = document.querySelectorAll("#history-table tbody tr");
-            
-            if (rows.length === 1 && rows[0].innerText.includes("Haz clic en")) {
-                alert("Por favor, cargue el historial primero haciendo clic en la pestaña."); return;
-            }
-
-            rows.forEach(row => {
-                const cols = row.querySelectorAll("td");
-                if(cols.length === 5) {
-                    const rowData = Array.from(cols).map(c => `"${c.innerText.replace(" °C","").replace(" dBm","").trim()}"`).join(",");
-                    csvContent += rowData + "\n";
-                }
-            });
-
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", `Reporte_Termico_${new Date().toLocaleDateString('es-CO').replace(/\//g,'-')}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
-
-        function calcularPrediccion(dayData) { 
-            const predKpi = document.getElementById('kpi-prediction'); 
-            const slopeDisplay = document.getElementById('pred-slope');
-            projectedFutureTime = null; projectedFutureTemp = null; 
-            notificationSent = false;
-
-            if (!dayData || dayData.length < 3) { 
-                predKpi.innerText = "SIN DATOS"; 
-                predKpi.style.color = "var(--text-secondary)";
-                slopeDisplay.innerText = "-- °C/min";
-                return; 
-            }
-
-            const ultimoDato = dayData[dayData.length - 1];
-            if (!ultimoDato.date || isNaN(ultimoDato.date.getTime())) {
-                predKpi.innerText = "FECHA INVÁLIDA"; return;
-            }
-
-            const ahora = new Date().getTime();
-            const tiempoDesdeUltimoDato = ahora - ultimoDato.date.getTime();
-
-            // 1. VALIDACIÓN DE FRESCURA
-            if (tiempoDesdeUltimoDato > 120000) { 
-                predKpi.innerText = "DATOS ESTANCADOS"; 
-                predKpi.style.color = "var(--warning)";
-                slopeDisplay.innerText = "Última medición hace " + Math.round(tiempoDesdeUltimoDato/60000) + " min";
-                return; 
-            }
-
-            // 2. FILTRAR DATOS
-            const diezMinutosAtras = ahora - (10 * 60 * 1000);
-            let datosRecientes = dayData.filter(d => d.date.getTime() >= diezMinutosAtras);
-
-            if (datosRecientes.length < 3) {
-                predKpi.innerText = "ESTABILIZANDO"; 
-                predKpi.style.color = "var(--success)";
-                slopeDisplay.innerText = "Recopilando datos...";
-                return;
-            }
-
-            // 3. REGRESIÓN LINEAL
-            let n = datosRecientes.length; 
-            let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-            let baseTime = datosRecientes[0].date.getTime();
-
-            for(let i = 0; i < n; i++) { 
-                let x = (datosRecientes[i].date.getTime() - baseTime) / 1000; 
-                let y = datosRecientes[i].temp; 
-                sumX += x; sumY += y; sumXY += x * y; sumXX += x * x; 
-            }
-
-            let denominador = (n * sumXX - sumX * sumX);
-            let slope = 0;
-            if (denominador !== 0) {
-                slope = (n * sumXY - sumX * sumY) / denominador;
-            }
-            if (isNaN(slope) || !isFinite(slope)) slope = 0;
-
-            let intercept = (sumY - slope * sumX) / n;
-            let slopePorMinuto = slope * 60; 
-            slopeDisplay.innerText = `${slopePorMinuto.toFixed(2)} °C/min`;
-
-            // 4. COEFICIENTE DE DETERMINACIÓN (R²)
-            let ssTot = 0, ssRes = 0;
-            let avgY = sumY / n;
-            for(let i = 0; i < n; i++) {
-                let x = (datosRecientes[i].date.getTime() - baseTime) / 1000;
-                let y = datosRecientes[i].temp;
-                let yPred = slope * x + intercept;
-                ssTot += Math.pow(y - avgY, 2);
-                ssRes += Math.pow(y - yPred, 2);
-            }
-            let rSquared = ssTot === 0 ? 0 : (1 - (ssRes / ssTot));
-
-            // 5. EVALUAR ESTADO
-            if(slopePorMinuto <= 0.05) { 
-                predKpi.innerText = "ESTABLE / ENFRIANDO"; 
-                predKpi.style.color = "var(--success)"; 
-            } else {
-                let currentTemp = ultimoDato.temp; 
-                let tempRestante = currentThreshold - currentTemp;
-                
-                if (tempRestante <= 0) { 
-                    predKpi.innerText = "¡CRÍTICO!"; 
-                    predKpi.style.color = "var(--danger)"; 
-                } else {
-                     let segundosAlUmbral = tempRestante / slope;
-                     let minutos = (segundosAlUmbral / 60);
-
-                     if (isFinite(segundosAlUmbral) && minutos < 120) {
-                         predKpi.innerText = `~${minutos.toFixed(0)} min`; 
-                         predKpi.style.color = "var(--predictive)";
-                         
-                         let futDate = new Date(ultimoDato.date.getTime() + (segundosAlUmbral * 1000));
-                         if (!isNaN(futDate.getTime())) {
-                             projectedFutureTime = futDate;
-                             projectedFutureTemp = currentThreshold;
-                         }
-                     } else {
-                         predKpi.innerText = "> 2 horas"; 
-                         predKpi.style.color = "var(--text-secondary)";
-                     }
-                     
-                     if(minutos < 10 && rSquared > 0.7) {
-                         addLog(`PREDICCIÓN: Tendencia al alza. Umbral en ${minutos.toFixed(0)} min (Confianza: ${(rSquared*100).toFixed(0)}%)`, 'predict');
-                         if(!notificationSent) {
-                             new Notification("¡Alerta de Mantenimiento!", { body: `El motor alcanzará el umbral en ${minutos.toFixed(0)} minutos.` });
-                             notificationSent = true;
-                         }
-                     }
-                }
-            }
-        }
-
-        function updateChartData() {
-            if (allHistoryData.length === 0) return;
-
-            try {
-                let currentDateStr = selectedDate.toLocaleDateString('en-CA');
-                const dateSelector = document.getElementById('date-selector');
-                
-                if(availableDates.includes(currentDateStr)) {
-                    dateSelector.value = currentDateStr;
-                }
-
-                let currentIdx = availableDates.indexOf(currentDateStr);
-                document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
-                document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
-
-                let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
-                let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
-                
-                if (isNaN(startOfDay.getTime())) {
-                    selectedDate = new Date(); 
-                    startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
-                    endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
-                }
-
-                let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
-
-                if (dayData.length === 0) {
-                    document.getElementById('kpi-temp').innerText = "-- °C";
-                } else {
-                    let latestOfDay = dayData[dayData.length - 1];
-                    document.getElementById('kpi-temp').innerText = `${latestOfDay.temp.toFixed(1)} °C`;
-                    document.getElementById('kpi-rssi').innerText = `${latestOfDay.rssi} dBm`;
-                    document.getElementById('modbus-40001').innerText = Math.round(latestOfDay.temp * 10);
-                    document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
-                    evaluateSystemStatus(latestOfDay.temp);
-                    
-                    calcularPrediccion(dayData); 
-                }
-
-                const ctx = document.getElementById('myChart').getContext('2d');
-                
-                let chartDataPoints = [];
-                const maxGapMs = 120000; 
-                let prevTime = null;
-
-                dayData.forEach(d => {
-                    let currentTime = d.date.getTime();
-                    if (prevTime !== null) {
-                        let gap = currentTime - prevTime;
-                        if (gap > maxGapMs) {
-                            chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
-                        }
-                    }
-                    chartDataPoints.push({ x: d.date, y: d.temp });
-                    prevTime = currentTime;
-                });
-
-                let projDataPoints = [];
-                if (projectedFutureTime && projectedFutureTemp && dayData.length > 0 && !isNaN(projectedFutureTime.getTime())) {
-                    projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
-                    projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
-                }
-
-                let gradientLine = ctx.createLinearGradient(0, 0, 0, 320);
-                gradientLine.addColorStop(0, '#ef4444'); gradientLine.addColorStop(0.4, '#f59e0b'); gradientLine.addColorStop(1, '#0ea5e9'); 
-
-                let gradientFill = ctx.createLinearGradient(0, 0, 0, 320);
-                gradientFill.addColorStop(0, 'rgba(239, 68, 68, 0.4)'); gradientFill.addColorStop(0.5, 'rgba(245, 158, 11, 0.15)'); gradientFill.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
-
-                const datasetReal = { 
-                    label: 'Temperatura Real', 
-                    data: chartDataPoints, 
-                    borderColor: gradientLine, 
-                    backgroundColor: gradientFill, 
-                    borderWidth: 3, 
-                    fill: true, 
-                    tension: 0.3, 
-                    pointRadius: 2, 
-                    pointHitRadius: 20, 
-                    pointHoverRadius: 6,
-                    pointHoverBackgroundColor: '#0f172a', 
-                    pointHoverBorderColor: gradientLine, 
-                    pointHoverBorderWidth: 2,
-                    spanGaps: false
-                };
-
-                const datasetProyectado = {
-                    label: 'Proyección Predictiva', 
-                    data: projDataPoints, 
-                    borderColor: '#8b5cf6', 
-                    borderDash: [5, 5], 
-                    borderWidth: 3, 
-                    fill: false, 
-                    tension: 0, 
-                    pointRadius: 4, 
-                    pointBackgroundColor: '#8b5cf6' 
-                };
-
-                let dynamicMin = 0; let dynamicMax = currentThreshold + 5;
-                if(dayData.length > 0) {
-                     const minTemp = Math.min(...dayData.map(d=>d.temp)); 
-                     const maxTemp = Math.max(...dayData.map(d=>d.temp));
-                     dynamicMin = Math.max(0, minTemp - 5); 
-                     dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
-                }
-
-                if (myLineChart) {
-                    myLineChart.data.datasets = [datasetReal, datasetProyectado];
-                    myLineChart.options.scales.y.suggestedMin = dynamicMin; 
-                    myLineChart.options.scales.y.suggestedMax = dynamicMax;
-                    myLineChart.options.scales.x.min = startOfDay.getTime();
-                    myLineChart.options.scales.x.max = endOfDay.getTime();
-                    myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
-                    myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
-                    myLineChart.resetZoom(); 
-                    myLineChart.update('none'); 
-                } else {
-                    myLineChart = new Chart(ctx, {
-                        type: 'line', 
-                        data: { datasets: [datasetReal, datasetProyectado] },
-                        options: { 
-                            responsive: true, 
-                            maintainAspectRatio: false, 
-                            layout: { padding: { left: 0, right: 10, top: 10, bottom: 0 } },
-                            interaction: { mode: 'nearest', intersect: false }, 
-                            animation: { duration: 500 }, 
-                            scales: { 
-                                x: { 
-                                    type: 'time', 
-                                    min: startOfDay.getTime(), 
-                                    max: endOfDay.getTime(),   
-                                    time: { 
-                                        unit: 'hour',
-                                        displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
-                                        tooltipFormat: 'dd/MM/yyyy HH:mm:ss'
-                                    },
-                                    grid: { display: false, drawBorder: false }, 
-                                    ticks: { font: { family: "'Inter', sans-serif", size: 11 }, color: '#94a3b8', maxTicksLimit: 8 } 
-                                },
-                                y: { 
-                                    beginAtZero: false, 
-                                    suggestedMin: dynamicMin, 
-                                    suggestedMax: dynamicMax, 
-                                    grid: { color: 'rgba(226, 232, 240, 0.5)', drawBorder: false }, 
-                                    ticks: { font: { family: "'Inter', sans-serif", weight: '600', size: 12 }, color: '#64748b', padding: 15, callback: function(v) { return v + '°'; } } 
-                                } 
-                            }, 
-                            plugins: { 
-                                legend: { display: false }, 
-                                tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
-                                zoom: { 
-                                    limits: {
-                                        x: { min: startOfDay.getTime(), max: endOfDay.getTime() } 
-                                    },
-                                    pan: { enabled: true, mode: 'x', threshold: 5 }, 
-                                    zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
-                                } 
-                            } 
-                        }
-                    });
-                }
-            } catch (error) {
-                addLog("Error al actualizar la gráfica: " + error.message, 'danger');
-                console.error(error);
-            }
-        }
-
-        function readRealDataFromFirebase() {
-            fetch(FIREBASE_REALTIME_URL).then(response => response.json()).then(data => {
-                if (data && typeof data === 'object') {
-                    const keys = Object.keys(data); 
-                    const lastKey = keys[keys.length - 1]; 
-                    
-                    allHistoryData = [];
-                    const datesSet = new Set();
-
-                    keys.forEach((key) => {
-                        const record = data[key];
-                        if (typeof record !== 'object' || record === null) return;
-
-                        let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
-                        if (tempValue > -100) {
-                            let dateObj;
-                            if (record.timestamp && !isNaN(Number(record.timestamp))) {
-                                dateObj = new Date(Number(record.timestamp));
-                            } else {
-                                dateObj = decodeFirebaseKeyToDate(key);
-                            }
-                            if (!dateObj || isNaN(dateObj.getTime())) dateObj = new Date();
-
-                            allHistoryData.push({
-                                temp: tempValue,
-                                date: dateObj,
-                                rssi: parseInt(record.rssi) || -80,
-                                rawRecord: record
-                            });
-
-                            datesSet.add(dateObj.toLocaleDateString('en-CA'));
-                        }
-                    });
-
-                    allHistoryData.sort((a, b) => a.date - b.date);
-                    
-                    availableDates = Array.from(datesSet).sort();
-                    const dateSelector = document.getElementById('date-selector');
-                    
-                    // ARREGLO: Forzar la actualización del dropdown si dice "Cargando..."
-                    if (dateSelector.options.length !== availableDates.length || (dateSelector.options.length > 0 && dateSelector.options[0].value === "")) {
-                        dateSelector.innerHTML = '';
-                        availableDates.forEach(dateStr => {
-                            const [y, m, d] = dateStr.split('-');
-                            const dateObj = new Date(y, m - 1, d);
-                            const option = document.createElement('option');
-                            option.value = dateStr;
-                            option.text = dateObj.toLocaleDateString('es-CO', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
-                            dateSelector.appendChild(option);
-                        });
-                    }
-
-                    if (allHistoryData.length > 0) {
-                        latestDataDate = allHistoryData[allHistoryData.length - 1].date;
-
-                        if (previousLastKey === null) {
-                            if (!allHistoryData.some(d => isSameDay(d.date, selectedDate))) {
-                                selectedDate = new Date(latestDataDate); 
-                            }
-                        }
-                    }
-
-                    if (lastKey === previousLastKey) { staleCounter++; } else {
-                        staleCounter = 0; previousLastKey = lastKey;
-                        if (isHistoryLoaded && allHistoryData.length > 0) {
-                            let latestData = allHistoryData[allHistoryData.length - 1];
-                            let newDate = latestData.date;
-                            latestData.rawRecord._internalDate = newDate; 
-                            latestData.rawRecord._key = lastKey;
-                            if(!fullDatabaseRecords.some(r => r._key === lastKey)) {
-                                fullDatabaseRecords.unshift(latestData.rawRecord);
-                                renderHistoryTable(); 
-                            }
-                        }
-                    }
-
-                    const cloudStatusKpi = document.getElementById('kpi-cloud-status'); 
-                    const globalStatusDot = document.getElementById('global-status-dot'); 
-                    const globalStatusText = document.getElementById('global-status-text'); 
-
-                    if (staleCounter >= MAX_STALE_CYCLES) {
-                        globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: MAESTRO LORA DESCONECTADO (DATOS ESTANCADOS)"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "MAESTRO OFFLINE"; cloudStatusKpi.style.color = "var(--danger)"; document.getElementById('kpi-temp').innerText = "-- °C"; document.getElementById('kpi-temp').style.color = "var(--danger)"; document.getElementById('modbus-40003').innerText = "ERROR DE RED";
-                        if (staleCounter === MAX_STALE_CYCLES) addLog(`¡ALERTA CRÍTICA! No se reciben nuevos datos en Firebase. Maestro desconectado.`, 'danger');
-                        return;
-                    }
-
-                    if (allHistoryData.length > 0) {
-                        let latestData = allHistoryData[allHistoryData.length - 1];
-                        let fullTimeStr = new Date().toTimeString().split(' ')[0]; 
-                        document.getElementById('fb-last-sync').innerText = fullTimeStr; 
-
-                        if (latestData.temp <= -100) {
-                            globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: ESCLAVO MODBUS DESCONECTADO"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "DATOS INVÁLIDOS"; cloudStatusKpi.style.color = "var(--warning)"; document.getElementById('kpi-temp').innerText = "ERROR"; document.getElementById('kpi-temp').style.color = "var(--danger)"; document.getElementById('modbus-40003').innerText = "ERROR COMUNICACIÓN";
-                        } else {
-                            globalStatusDot.style.backgroundColor = 'var(--success)'; globalStatusText.innerText = "ESTADO: SINCRONIZADO CON GOOGLE FIREBASE"; globalStatusText.style.color = "inherit"; globalStatusText.style.fontWeight = "normal"; cloudStatusKpi.innerText = "CONECTADO"; cloudStatusKpi.style.color = "var(--success)";
-                        }
-                    }
-
-                    updateChartData();
-                }
-            }).catch(error => {
-                addLog(`Error HTTP Firebase: ${error.message}`, "danger");
-                document.getElementById('global-status-dot').style.backgroundColor = 'var(--danger)'; document.getElementById('global-status-text').innerText = "ESTADO: SIN CONEXIÓN A BASE DE DATOS"; document.getElementById('kpi-cloud-status').innerText = "ERROR"; document.getElementById('kpi-cloud-status').style.color = "var(--danger)";
-            });
-        }
-
-        function startFetching() {
-            if (fetchIntervalId) clearInterval(fetchIntervalId);
-            fetchIntervalId = setInterval(readRealDataFromFirebase, samplingInterval * 1000);
-        }
+let myLineChart = null; 
+
+let previousLastKey = null;
+let staleCounter = 0;
+const MAX_STALE_CYCLES = 2; 
+
+let fullDatabaseRecords = [];
+let isHistoryLoaded = false;
+
+let projectedFutureTime = null;
+let projectedFutureTemp = null;
+let notificationSent = false;
+
+let selectedDate = new Date(); 
+let latestDataDate = null; 
+
+function requestNotificationPermission() {
+if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
+Notification.requestPermission();
+}
+}
+
+function loadSavedParameters() {
+const savedThreshold = localStorage.getItem('lora_threshold');
+const savedInterval = localStorage.getItem('lora_interval');
+if (savedThreshold) {
+currentThreshold = parseFloat(savedThreshold);
+document.getElementById('input-threshold').value = currentThreshold;
+document.getElementById('pred-threshold-display').innerText = currentThreshold + "°C";
+}
+if (savedInterval) {
+samplingInterval = parseInt(savedInterval);
+document.getElementById('select-interval').value = samplingInterval;
+document.getElementById('kpi-interval').innerText = samplingInterval + " s";
+}
+}
+
+function updateParameters() {
+const thresholdInput = document.getElementById('input-threshold').value;
+const intervalSelect = document.getElementById('select-interval').value;
+currentThreshold = parseFloat(thresholdInput);
+samplingInterval = parseInt(intervalSelect);
+
+localStorage.setItem('lora_threshold', currentThreshold);
+localStorage.setItem('lora_interval', samplingInterval);
+document.getElementById('kpi-interval').innerText = samplingInterval + " s";
+document.getElementById('pred-threshold-display').innerText = currentThreshold + "°C";
+addLog(`PARÁMETROS GUARDADOS: Umbral en ${currentThreshold}°C | Ciclo: ${samplingInterval}s`, 'warn');
+
+notificationSent = false; 
+
+if(allHistoryData.length > 0) {
+updateChartData();
+}
+if(isHistoryLoaded) renderHistoryTable();
+startFetching();
+}
+
+function switchTab(tabId, element) {
+const contents = document.querySelectorAll('.tab-content');
+const buttons = document.querySelectorAll('.tab-btn');
+contents.forEach(content => content.classList.remove('active'));
+buttons.forEach(btn => btn.classList.remove('active'));
+document.getElementById(tabId).classList.add('active');
+element.classList.add('active');
+}
+
+function addLog(message, type = 'info') {
+const logBox = document.getElementById('log-box');
+const now = new Date();
+const timeStr = now.toTimeString().split(' ')[0];
+let classStr = '';
+if (type === 'warn') classStr = 'log-warn';
+if (type === 'danger') classStr = 'log-danger';
+if (type === 'cloud') classStr = 'log-cloud';
+if (type === 'predict') classStr = 'log-predict';
+logBox.innerHTML += `<div class="log-line"><span class="log-time">[${timeStr}]</span> <span class="${classStr}">${message}</span></div>`;
+logBox.scrollTop = logBox.scrollHeight;
+}
+
+function evaluateSystemStatus(currentTemp) {
+const modbusStatus = document.getElementById('modbus-40003');
+if (currentTemp >= currentThreshold) {
+modbusStatus.innerText = "3"; 
+if (!notificationSent && "Notification" in window && Notification.permission === "granted") {
+new Notification("¡ALERTA TÉRMICA - Mantenimiento Requerido!", {
+body: `El motor ha superado el umbral crítico alcanzando ${currentTemp}°C.`,
+icon: "https://cdn-icons-png.flaticon.com/512/1076/1076335.png"
+});
+notificationSent = true;
+}
+return true;
+} else if (currentTemp >= (currentThreshold - 5)) {
+modbusStatus.innerText = "2"; 
+notificationSent = false;
+return false;
+} else {
+modbusStatus.innerText = "1"; 
+notificationSent = false;
+return false;
+}
+}
+
+function decodeFirebaseKeyToDate(pushId) {
+if (!pushId || !pushId.startsWith('-')) return null;
+const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+let timestamp = 0;
+for (let i = 0; i < 8; i++) timestamp = timestamp * 64 + PUSH_CHARS.indexOf(pushId.charAt(i));
+return new Date(timestamp);
+}
 
         // ====================================================================
-        // INICIO DEL SISTEMA
+        // NUEVO: LÓGICA DE NAVEGACIÓN POR DÍAS CON DATOS
         // ====================================================================
-        requestNotificationPermission();
-        loadSavedParameters();
-        readRealDataFromFirebase();
-        startFetching();
+function onDateSelectChange(dateStr) {
+if(!dateStr) return;
+const [y, m, d] = dateStr.split('-');
+selectedDate = new Date(y, m - 1, d);
+updateChartData();
+}
 
-    </script>
+function changeDay(offset) {
+let currentStr = selectedDate.toLocaleDateString('en-CA');
+let idx = availableDates.indexOf(currentStr);
+
+if (idx === -1) {
+                // Si la fecha actual no está en el arreglo, ir al más cercano
+idx = 0;
+} else {
+idx += offset;
+}
+
+if (idx >= 0 && idx < availableDates.length) {
+const [y, m, d] = availableDates[idx].split('-');
+selectedDate = new Date(y, m - 1, d);
+updateChartData();
+}
+}
+
+function goToLatest() {
+if (latestDataDate) {
+selectedDate = new Date(latestDataDate);
+updateChartData();
+}
+}
+
+function isSameDay(d1, d2) {
+return d1.getFullYear() === d2.getFullYear() &&
+d1.getMonth() === d2.getMonth() &&
+d1.getDate() === d2.getDate();
+}
+
+function checkAndLoadHistory() {
+if (!isHistoryLoaded) forceReloadHistory();
+}
+
+function forceReloadHistory() {
+const tbody = document.getElementById('history-tbody');
+tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;"><i class="fa-solid fa-circle-notch fa-spin"></i> Descargando base de datos...</td></tr>';
+
+fetch(FIREBASE_FULL_HISTORY_URL)
+.then(res => res.json())
+.then(data => {
+fullDatabaseRecords = [];
+if (data) {
+const keys = Object.keys(data);
+keys.forEach(key => {
+const record = data[key];
+let tempValue = parseFloat(record.temperatura || record.temp || record.field1);
+if(tempValue > -100) {
+let dateObj;
+if (record.timestamp) {
+dateObj = new Date(Number(record.timestamp)); 
+} else {
+dateObj = decodeFirebaseKeyToDate(key);
+}
+if(!dateObj || isNaN(dateObj.getTime())) dateObj = new Date(); 
+
+record._internalDate = dateObj;
+record._key = key;
+fullDatabaseRecords.push(record);
+}
+});
+fullDatabaseRecords.sort((a, b) => b._internalDate - a._internalDate);
+}
+isHistoryLoaded = true;
+renderHistoryTable();
+calcularTendenciaHistorica();
+addLog(`Historial descargado: ${fullDatabaseRecords.length} registros.`, 'info');
+})
+.catch(err => {
+tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: red;">Error: ${err.message}</td></tr>`;
+});
+}
+
+function calcularTendenciaHistorica() {
+if(fullDatabaseRecords.length < 50) return;
+const ahora = new Date();
+const haceUnaHora = new Date(ahora.getTime() - 60 * 60 * 1000);
+const haceDosHoras = new Date(ahora.getTime() - 120 * 60 * 1000);
+
+let tempsHoraActual = fullDatabaseRecords.filter(r => r._internalDate >= haceUnaHora).map(r => parseFloat(r.temperatura || r.temp || r.field1));
+let tempsHoraAnterior = fullDatabaseRecords.filter(r => r._internalDate >= haceDosHoras && r._internalDate < haceUnaHora).map(r => parseFloat(r.temperatura || r.temp || r.field1));
+
+if(tempsHoraActual.length > 0 && tempsHoraAnterior.length > 0) {
+let promActual = tempsHoraActual.reduce((a,b) => a+b, 0) / tempsHoraActual.length;
+let promAnterior = tempsHoraAnterior.reduce((a,b) => a+b, 0) / tempsHoraAnterior.length;
+let delta = promActual - promAnterior;
+
+let badge = document.getElementById('trend-historical');
+badge.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> Tendencia (1h): ${delta > 0 ? '+' : ''}${delta.toFixed(1)} °C`;
+if(delta > 3) { badge.style.color = "var(--danger)"; badge.style.background = "#fee2e2"; }
+else if (delta < 0) { badge.style.color = "var(--success)"; badge.style.background = "#dcfce7"; }
+}
+}
+
+function clearFilters() {
+document.getElementById('filter-start-date').value = '';
+document.getElementById('filter-start-time').value = '';
+document.getElementById('filter-end-date').value = '';
+document.getElementById('filter-end-time').value = '';
+document.getElementById('filter-alerts').checked = false;
+renderHistoryTable();
+}
+
+function renderHistoryTable() {
+if (!isHistoryLoaded) return;
+const tbody = document.getElementById('history-tbody');
+const startDateStr = document.getElementById('filter-start-date').value;
+const startTimeStr = document.getElementById('filter-start-time').value || '00:00:00';
+const endDateStr = document.getElementById('filter-end-date').value;
+const endTimeStr = document.getElementById('filter-end-time').value || '23:59:59';
+const onlyAlerts = document.getElementById('filter-alerts').checked;
+
+let startDate = null;
+if(startDateStr) startDate = new Date(`${startDateStr}T${startTimeStr.length === 5 ? startTimeStr + ':00' : startTimeStr}`);
+let endDate = null;
+if(endDateStr) endDate = new Date(`${endDateStr}T${endTimeStr.length === 5 ? endTimeStr + ':59' : endTimeStr}`);
+
+tbody.innerHTML = '';
+let rowsRendered = 0;
+
+for (let i = 0; i < fullDatabaseRecords.length; i++) {
+const record = fullDatabaseRecords[i];
+const temp = parseFloat(record.temperatura || record.temp || record.field1) || 0;
+const rssi = parseInt(record.rssi || record.field2) || 0;
+const dateObj = record._internalDate;
+
+if (onlyAlerts && temp < currentThreshold) continue;
+if (startDate && dateObj < startDate) continue;
+if (endDate && dateObj > endDate) continue;
+
+let statusHtml = `<span class="status-badge status-normal"><i class="fa-solid fa-check"></i> Normal</span>`;
+if (temp >= currentThreshold) statusHtml = `<span class="status-badge status-alert"><i class="fa-solid fa-triangle-exclamation"></i> Crítico</span>`;
+else if (temp >= (currentThreshold - 5)) statusHtml = `<span class="status-badge status-warning"><i class="fa-solid fa-bell"></i> Advertencia</span>`;
+
+const dateStr = dateObj.toLocaleDateString('es-CO');
+const timeStr = dateObj.toLocaleTimeString('es-CO');
+
+const tr = document.createElement('tr');
+tr.innerHTML = `<td>${dateStr}</td><td>${timeStr}</td><td style="font-weight: 600; color: ${temp >= currentThreshold ? 'var(--danger)' : 'inherit'};">${temp.toFixed(1)} °C</td><td>${rssi} dBm</td><td>${statusHtml}</td>`;
+tbody.appendChild(tr);
+rowsRendered++;
+}
+if(rowsRendered === 0) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-secondary);">No se encontraron registros.</td></tr>';
+}
+
+function exportToCSV() {
+let csvContent = "data:text/csv;charset=utf-8,Fecha,Hora,Temperatura (C),Nivel de Senal RSSI (dBm),Estado del Motor\n";
+const rows = document.querySelectorAll("#history-table tbody tr");
+
+if (rows.length === 1 && rows[0].innerText.includes("Haz clic en")) {
+alert("Por favor, cargue el historial primero haciendo clic en la pestaña."); return;
+}
+
+rows.forEach(row => {
+const cols = row.querySelectorAll("td");
+if(cols.length === 5) {
+const rowData = Array.from(cols).map(c => `"${c.innerText.replace(" °C","").replace(" dBm","").trim()}"`).join(",");
+csvContent += rowData + "\n";
+}
+});
+
+const encodedUri = encodeURI(csvContent);
+const link = document.createElement("a");
+link.setAttribute("href", encodedUri);
+link.setAttribute("download", `Reporte_Termico_${new Date().toLocaleDateString('es-CO').replace(/\//g,'-')}.csv`);
+document.body.appendChild(link);
+link.click();
+document.body.removeChild(link);
+}
+
+function calcularPrediccion(recentData) { 
+const predKpi = document.getElementById('kpi-prediction'); 
+const slopeDisplay = document.getElementById('pred-slope');
+const WINDOW_SIZE = 20; 
+projectedFutureTime = null; projectedFutureTemp = null; 
+
+if(!recentData || recentData.length < 3) { 
+predKpi.innerText = "CALCULANDO"; return; 
+}
+
+let n = recentData.length; 
+let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+for(let i = 0; i < n; i++) { 
+let x = i * samplingInterval; 
+let y = recentData[i]; 
+sumX += x; sumY += y; sumXY += x * y; sumXX += x * x; 
+}
+
+let slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+slopeDisplay.innerText = `${slope.toFixed(4)} °C/seg`;
+
+if(slope <= 0.001) { 
+predKpi.innerText = "ESTABLE"; 
+predKpi.style.color = "var(--success)"; 
+} else {
+let currentTemp = recentData[recentData.length - 1]; 
+let tempRestante = currentThreshold - currentTemp;
+
+if (tempRestante <= 0) { 
+predKpi.innerText = "CRÍTICO"; 
+predKpi.style.color = "var(--danger)"; 
+} else {
+let segundosAlUmbral = tempRestante / slope;
+let minutos = (segundosAlUmbral / 60).toFixed(1);
+predKpi.innerText = `~${minutos} min`; 
+predKpi.style.color = "var(--predictive)";
+
+if (isSameDay(selectedDate, new Date()) && minutos < 60) {
+let futureDate = new Date(new Date().getTime() + (segundosAlUmbral * 1000));
+projectedFutureTime = futureDate;
+projectedFutureTemp = currentThreshold;
+}
+
+if(minutos < 5) addLog(`PREDICCIÓN: El sistema alcanzará estado crítico en menos de ${minutos} min.`, 'predict');
+}
+}
+}
+
+function updateChartData() {
+if (allHistoryData.length === 0) return;
+
+            // 1. Actualizar el selector y botones de navegación
+let currentDateStr = selectedDate.toLocaleDateString('en-CA');
+const dateSelector = document.getElementById('date-selector');
+
+if(availableDates.includes(currentDateStr)) {
+dateSelector.value = currentDateStr;
+}
+
+let currentIdx = availableDates.indexOf(currentDateStr);
+document.getElementById('btn-prev-day').disabled = (currentIdx <= 0);
+document.getElementById('btn-next-day').disabled = (currentIdx >= availableDates.length - 1 || currentIdx === -1);
+
+            // 2. Filtrar datos para el día seleccionado
+let startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+let endOfDay = new Date(selectedDate); endOfDay.setHours(23,59,59,999);
+
+let dayData = allHistoryData.filter(d => d.date >= startOfDay && d.date <= endOfDay);
+
+if (dayData.length === 0) {
+document.getElementById('kpi-temp').innerText = "-- °C";
+} else {
+let latestOfDay = dayData[dayData.length - 1];
+document.getElementById('kpi-temp').innerText = `${latestOfDay.temp.toFixed(1)} °C`;
+document.getElementById('kpi-rssi').innerText = `${latestOfDay.rssi} dBm`;
+document.getElementById('modbus-40001').innerText = Math.round(latestOfDay.temp * 10);
+document.getElementById('modbus-40002').innerText = latestOfDay.rssi;
+evaluateSystemStatus(latestOfDay.temp);
+
+let recentTemps = dayData.slice(-20).map(d => d.temp);
+calcularPrediccion(recentTemps);
+}
+
+            // 3. Actualizar Gráfica
+const ctx = document.getElementById('myChart').getContext('2d');
+
+            let chartDataPoints = dayData.map(d => ({ x: d.date, y: d.temp }));
+            // --- LÓGICA PARA CORTAR LA LÍNEA EN HUECOS DE TIEMPO ---
+            let chartDataPoints = [];
+            const maxGapMs = 120000; // 2 minutos. Si hay un hueco mayor, la línea se corta.
+            let prevTime = null;
+
+            dayData.forEach(d => {
+                let currentTime = d.date.getTime();
+                
+                if (prevTime !== null) {
+                    let gap = currentTime - prevTime;
+                    if (gap > maxGapMs) {
+                        // Insertamos un punto nulo en la mitad del hueco para forzar el corte visual
+                        chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
+                    }
+                }
+                
+                chartDataPoints.push({ x: d.date, y: d.temp });
+                prevTime = currentTime;
+            });
+            // --------------------------------------------------------
+
+let projDataPoints = [];
+
+if (projectedFutureTime && projectedFutureTemp && dayData.length > 0) {
+projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
+projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
+}
+
+let gradientLine = ctx.createLinearGradient(0, 0, 0, 320);
+gradientLine.addColorStop(0, '#ef4444'); gradientLine.addColorStop(0.4, '#f59e0b'); gradientLine.addColorStop(1, '#0ea5e9'); 
+
+let gradientFill = ctx.createLinearGradient(0, 0, 0, 320);
+gradientFill.addColorStop(0, 'rgba(239, 68, 68, 0.4)'); gradientFill.addColorStop(0.5, 'rgba(245, 158, 11, 0.15)'); gradientFill.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
+
+const datasetReal = { 
+label: 'Temperatura Real', 
+data: chartDataPoints, 
+borderColor: gradientLine, 
+backgroundColor: gradientFill, 
+borderWidth: 3, 
+fill: true, 
+tension: 0.3, 
+pointRadius: 2, 
+pointHitRadius: 20, 
+pointHoverRadius: 6,
+pointHoverBackgroundColor: '#0f172a', 
+pointHoverBorderColor: gradientLine, 
+pointHoverBorderWidth: 2,
+                spanGaps: false
+                spanGaps: false // <--- CRUCIAL: Hace que los nulos generen un espacio vacío
+};
+
+const datasetProyectado = {
+label: 'Proyección Predictiva', 
+data: projDataPoints, 
+borderColor: '#8b5cf6', 
+borderDash: [5, 5], 
+borderWidth: 3, 
+fill: false, 
+tension: 0, 
+pointRadius: 4, 
+pointBackgroundColor: '#8b5cf6' 
+};
+
+let dynamicMin = 0; let dynamicMax = currentThreshold + 5;
+if(dayData.length > 0) {
+const minTemp = Math.min(...dayData.map(d=>d.temp)); 
+const maxTemp = Math.max(...dayData.map(d=>d.temp));
+dynamicMin = Math.max(0, minTemp - 5); 
+dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
+}
+
+if (myLineChart) {
+myLineChart.data.datasets = [datasetReal, datasetProyectado];
+myLineChart.options.scales.y.suggestedMin = dynamicMin; 
+myLineChart.options.scales.y.suggestedMax = dynamicMax;
+                // ACTUALIZAMOS LOS LÍMITES DEL ZOOM Y EL RANGO DEL DÍA
+myLineChart.options.scales.x.min = startOfDay.getTime();
+myLineChart.options.scales.x.max = endOfDay.getTime();
+myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
+myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
+                myLineChart.resetZoom(); // Reseteamos el zoom para que encaje con el nuevo día
+                myLineChart.resetZoom(); 
+myLineChart.update('none'); 
+} else {
+myLineChart = new Chart(ctx, {
+type: 'line', 
+data: { datasets: [datasetReal, datasetProyectado] },
+options: { 
+responsive: true, 
+maintainAspectRatio: false, 
+layout: { padding: { left: 0, right: 10, top: 10, bottom: 0 } },
+interaction: { mode: 'nearest', intersect: false }, 
+animation: { duration: 500 }, 
+scales: { 
+x: { 
+type: 'time', 
+                                min: startOfDay.getTime(), // LÍMITE IZQUIERDO DEL DÍA
+                                max: endOfDay.getTime(),   // LÍMITE DERECHO DEL DÍA
+                                min: startOfDay.getTime(), 
+                                max: endOfDay.getTime(),   
+time: { 
+unit: 'hour',
+displayFormats: { hour: 'HH:mm', minute: 'HH:mm', second: 'HH:mm:ss' },
+tooltipFormat: 'dd/MM/yyyy HH:mm:ss'
+},
+grid: { display: false, drawBorder: false }, 
+ticks: { font: { family: "'Inter', sans-serif", size: 11 }, color: '#94a3b8', maxTicksLimit: 8 } 
+},
+y: { 
+beginAtZero: false, 
+suggestedMin: dynamicMin, 
+suggestedMax: dynamicMax, 
+grid: { color: 'rgba(226, 232, 240, 0.5)', drawBorder: false }, 
+ticks: { font: { family: "'Inter', sans-serif", weight: '600', size: 12 }, color: '#64748b', padding: 15, callback: function(v) { return v + '°'; } } 
+} 
+}, 
+plugins: { 
+legend: { display: false }, 
+tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', titleFont: { family: "'Inter', sans-serif", size: 12, weight: '600' }, titleColor: '#cbd5e1', bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' }, bodyColor: '#ffffff', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { label: function(context) { return context.parsed.y + ' °C'; } } },
+zoom: { 
+limits: {
+                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } // LÍMITE DE ZOOM A 24H
+                                    x: { min: startOfDay.getTime(), max: endOfDay.getTime() } 
+},
+pan: { enabled: true, mode: 'x', threshold: 5 }, 
+zoom: { wheel: { enabled: true, speed: 0.05 }, pinch: { enabled: true }, mode: 'x' } 
+} 
+} 
+}
+});
+}
+}
+
+function readRealDataFromFirebase() {
+fetch(FIREBASE_REALTIME_URL).then(response => response.json()).then(data => {
+if (data) {
+const keys = Object.keys(data); 
+const lastKey = keys[keys.length - 1]; 
+
+allHistoryData = [];
+const datesSet = new Set();
+
+keys.forEach((key) => {
+const record = data[key];
+let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
+if (tempValue > -100) {
+let dateObj;
+if (record.timestamp) {
+dateObj = new Date(Number(record.timestamp));
+} else {
+dateObj = decodeFirebaseKeyToDate(key);
+}
+if (!dateObj || isNaN(dateObj.getTime())) dateObj = new Date();
+
+allHistoryData.push({
+temp: tempValue,
+date: dateObj,
+rssi: parseInt(record.rssi) || -80,
+rawRecord: record
+});
+
+                            // Guardar la fecha única (en formato YYYY-MM-DD para el selector)
+datesSet.add(dateObj.toLocaleDateString('en-CA'));
+}
+});
+
+allHistoryData.sort((a, b) => a.date - b.date);
+
+                    // NUEVO: Actualizar arreglo de fechas disponibles y el SELECT
+availableDates = Array.from(datesSet).sort();
+const dateSelector = document.getElementById('date-selector');
+
+if (dateSelector.options.length !== availableDates.length) {
+dateSelector.innerHTML = '';
+availableDates.forEach(dateStr => {
+const [y, m, d] = dateStr.split('-');
+const dateObj = new Date(y, m - 1, d);
+const option = document.createElement('option');
+option.value = dateStr;
+option.text = dateObj.toLocaleDateString('es-CO', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+dateSelector.appendChild(option);
+});
+}
+
+if (allHistoryData.length > 0) {
+latestDataDate = allHistoryData[allHistoryData.length - 1].date;
+
+if (previousLastKey === null) {
+if (!allHistoryData.some(d => isSameDay(d.date, selectedDate))) {
+selectedDate = new Date(latestDataDate); 
+}
+}
+}
+
+if (lastKey === previousLastKey) { staleCounter++; } else {
+staleCounter = 0; previousLastKey = lastKey;
+if (isHistoryLoaded && allHistoryData.length > 0) {
+let latestData = allHistoryData[allHistoryData.length - 1];
+let newDate = latestData.date;
+latestData.rawRecord._internalDate = newDate; 
+latestData.rawRecord._key = lastKey;
+if(!fullDatabaseRecords.some(r => r._key === lastKey)) {
+fullDatabaseRecords.unshift(latestData.rawRecord);
+renderHistoryTable(); 
+}
+}
+}
+
+const cloudStatusKpi = document.getElementById('kpi-cloud-status'); 
+const globalStatusDot = document.getElementById('global-status-dot'); 
+const globalStatusText = document.getElementById('global-status-text'); 
+
+if (staleCounter >= MAX_STALE_CYCLES) {
+globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: MAESTRO LORA DESCONECTADO (DATOS ESTANCADOS)"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "MAESTRO OFFLINE"; cloudStatusKpi.style.color = "var(--danger)"; document.getElementById('kpi-temp').innerText = "-- °C"; document.getElementById('kpi-temp').style.color = "var(--danger)"; document.getElementById('modbus-40003').innerText = "ERROR DE RED";
+if (staleCounter === MAX_STALE_CYCLES) addLog(`¡ALERTA CRÍTICA! No se reciben nuevos datos en Firebase. Maestro desconectado.`, 'danger');
+return;
+}
+
+if (allHistoryData.length > 0) {
+let latestData = allHistoryData[allHistoryData.length - 1];
+let fullTimeStr = new Date().toTimeString().split(' ')[0]; 
+document.getElementById('fb-last-sync').innerText = fullTimeStr; 
+
+if (latestData.temp <= -100) {
+globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: ESCLAVO MODBUS DESCONECTADO"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "DATOS INVÁLIDOS"; cloudStatusKpi.style.color = "var(--warning)"; document.getElementById('kpi-temp').innerText = "ERROR"; document.getElementById('kpi-temp').style.color = "var(--danger)"; document.getElementById('modbus-40003').innerText = "ERROR COMUNICACIÓN";
+} else {
+globalStatusDot.style.backgroundColor = 'var(--success)'; globalStatusText.innerText = "ESTADO: SINCRONIZADO CON GOOGLE FIREBASE"; globalStatusText.style.color = "inherit"; globalStatusText.style.fontWeight = "normal"; cloudStatusKpi.innerText = "CONECTADO"; cloudStatusKpi.style.color = "var(--success)";
+}
+}
+
+updateChartData();
+}
+}).catch(error => {
+addLog(`Error HTTP Firebase: ${error.message}`, "danger");
+document.getElementById('global-status-dot').style.backgroundColor = 'var(--danger)'; document.getElementById('global-status-text').innerText = "ESTADO: SIN CONEXIÓN A BASE DE DATOS"; document.getElementById('kpi-cloud-status').innerText = "ERROR"; document.getElementById('kpi-cloud-status').style.color = "var(--danger)";
+});
+}
+
+function startFetching() {
+if (fetchIntervalId) clearInterval(fetchIntervalId);
+fetchIntervalId = setInterval(readRealDataFromFirebase, samplingInterval * 1000);
+}
+
+// ====================================================================
+// INICIO DEL SISTEMA
+// ====================================================================
+requestNotificationPermission();
+loadSavedParameters();
+readRealDataFromFirebase();
+startFetching();
+
+</script>
 </body>
 </html>
