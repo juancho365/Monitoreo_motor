@@ -332,7 +332,6 @@
         let fullDatabaseRecords = [];
         let isHistoryLoaded = false;
         
-        // Variables para la proyección visual
         let projectedFutureTime = null;
         let projectedFutureTemp = null;
         let notificationSent = false;
@@ -370,7 +369,7 @@
             document.getElementById('pred-threshold-display').innerText = currentThreshold + "°C";
             addLog(`PARÁMETROS GUARDADOS: Umbral en ${currentThreshold}°C | Ciclo: ${samplingInterval}s`, 'warn');
             
-            notificationSent = false; // Resetear notificaciones al cambiar umbral
+            notificationSent = false; 
             
             if(historyData.length > 0) {
                 evaluateSystemStatus(historyData[historyData.length - 1]);
@@ -407,7 +406,6 @@
             const modbusStatus = document.getElementById('modbus-40003');
             if (currentTemp >= currentThreshold) {
                 modbusStatus.innerText = "3"; 
-                // Disparar Notificación Push Activa
                 if (!notificationSent && "Notification" in window && Notification.permission === "granted") {
                     new Notification("¡ALERTA TÉRMICA - Mantenimiento Requerido!", {
                         body: `El motor ha superado el umbral crítico alcanzando ${currentTemp}°C.`,
@@ -453,13 +451,21 @@
                             const record = data[key];
                             let tempValue = parseFloat(record.temperatura || record.temp || record.field1);
                             if(tempValue > -100) {
-                                let dateObj = record.timestamp ? new Date(record.timestamp) : decodeFirebaseKeyToDate(key);
+                                // MODIFICACIÓN: Leer el timestamp enviado por el ESP32
+                                let dateObj;
+                                if (record.timestamp) {
+                                    dateObj = new Date(Number(record.timestamp)); // Convertir a Número (milisegundos)
+                                } else {
+                                    dateObj = decodeFirebaseKeyToDate(key);
+                                }
                                 if(!dateObj || isNaN(dateObj.getTime())) dateObj = new Date(); 
+                                
                                 record._internalDate = dateObj;
                                 record._key = key;
                                 fullDatabaseRecords.push(record);
                             }
                         });
+                        // Ordenar de más reciente a más antiguo para la tabla
                         fullDatabaseRecords.sort((a, b) => b._internalDate - a._internalDate);
                     }
                     isHistoryLoaded = true;
@@ -544,7 +550,6 @@
             if(rowsRendered === 0) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-secondary);">No se encontraron registros.</td></tr>';
         }
 
-        // Exportar a CSV para Reportes de Mantenimiento
         function exportToCSV() {
             let csvContent = "data:text/csv;charset=utf-8,Fecha,Hora,Temperatura (C),Nivel de Senal RSSI (dBm),Estado del Motor\n";
             const rows = document.querySelectorAll("#history-table tbody tr");
@@ -575,7 +580,7 @@
             const slopeDisplay = document.getElementById('pred-slope');
             const WINDOW_SIZE = 20; 
             const recentData = historyData.slice(-WINDOW_SIZE);
-            projectedFutureTime = null; projectedFutureTemp = null; // Limpiar proyección
+            projectedFutureTime = null; projectedFutureTemp = null; 
 
             if(recentData.length < 3) { 
                 predKpi.innerText = "CALCULANDO"; return; 
@@ -608,7 +613,6 @@
                      predKpi.innerText = `~${minutos} min`; 
                      predKpi.style.color = "var(--predictive)";
                      
-                     // Generar datos para la proyección visual en la gráfica
                      if (minutos < 60) {
                          let futureDate = new Date(new Date().getTime() + (segundosAlUmbral * 1000));
                          projectedFutureTime = futureDate.toTimeString().substring(0, 8);
@@ -624,7 +628,6 @@
             if (historyData.length === 0) return; 
             const ctx = document.getElementById('myChart').getContext('2d');
             
-            // Construir los arreglos con proyección
             let renderLabels = [...timeLabels];
             let mainData = [...historyData];
             let projData = new Array(historyData.length).fill(null);
@@ -632,8 +635,8 @@
             if (projectedFutureTime && projectedFutureTemp) {
                 renderLabels.push(projectedFutureTime);
                 mainData.push(null);
-                projData[projData.length - 1] = historyData[historyData.length - 1]; // Conectar el último punto real
-                projData.push(projectedFutureTemp); // Con el futuro
+                projData[projData.length - 1] = historyData[historyData.length - 1]; 
+                projData.push(projectedFutureTemp); 
             }
             
             let gradientLine = ctx.createLinearGradient(0, 0, 0, 280);
@@ -691,20 +694,54 @@
         function readRealDataFromFirebase() {
             fetch(FIREBASE_REALTIME_URL).then(response => response.json()).then(data => {
                 if (data) {
-                    const keys = Object.keys(data); const now = new Date(); const totalRecords = keys.length;
-                    const lastKey = keys[keys.length - 1]; const latestData = data[lastKey];
+                    const keys = Object.keys(data); const now = new Date();
+                    const lastKey = keys[keys.length - 1]; 
+                    
+                    // Extraer todos los registros, parsear su fecha real y ORDENARLOS
+                    let tempHistory = [];
+                    keys.forEach((key) => {
+                        const record = data[key];
+                        let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
+                        if (tempValue > -100) {
+                            let dateObj;
+                            if (record.timestamp) {
+                                dateObj = new Date(Number(record.timestamp));
+                            } else {
+                                dateObj = decodeFirebaseKeyToDate(key);
+                            }
+                            if (!dateObj || isNaN(dateObj.getTime())) dateObj = new Date();
+
+                            tempHistory.push({
+                                temp: tempValue,
+                                date: dateObj,
+                                rssi: parseInt(record.rssi) || -80,
+                                rawRecord: record
+                            });
+                        }
+                    });
+
+                    // ¡AQUÍ ESTÁ LA MAGIA DEL ORDEN CRONOLÓGICO!
+                    tempHistory.sort((a, b) => a.date - b.date);
+
+                    // Actualizar arreglos de la gráfica
+                    historyData = [];
+                    timeLabels = [];
+                    tempHistory.forEach(item => {
+                        historyData.push(item.temp);
+                        timeLabels.push(item.date.toLocaleTimeString('es-CO'));
+                    });
+
                     const cloudStatusKpi = document.getElementById('kpi-cloud-status'); const globalStatusDot = document.getElementById('global-status-dot'); const globalStatusText = document.getElementById('global-status-text'); const kpiTemp = document.getElementById('kpi-temp');
 
                     if (lastKey === previousLastKey) { staleCounter++; } else {
                         staleCounter = 0; previousLastKey = lastKey;
-                        if (isHistoryLoaded) {
-                            let tempValue = parseFloat(latestData.temperatura || latestData.temp || latestData.field1);
-                            if (tempValue > -100) {
-                                let newDate = latestData.timestamp ? new Date(latestData.timestamp) : decodeFirebaseKeyToDate(lastKey) || new Date();
-                                latestData._internalDate = newDate; latestData._key = lastKey;
-                                fullDatabaseRecords.unshift(latestData);
-                                renderHistoryTable(); 
-                            }
+                        if (isHistoryLoaded && tempHistory.length > 0) {
+                            let latestData = tempHistory[tempHistory.length - 1];
+                            let newDate = latestData.date;
+                            latestData.rawRecord._internalDate = newDate; 
+                            latestData.rawRecord._key = lastKey;
+                            fullDatabaseRecords.unshift(latestData.rawRecord);
+                            renderHistoryTable(); 
                         }
                     }
 
@@ -714,28 +751,24 @@
                         return;
                     }
                     
-                    historyData = []; timeLabels = [];
-                    keys.forEach((key, index) => {
-                        const record = data[key]; let tempValue = parseFloat(record.temperatura || record.temp || record.field1) || 0.0;
-                        if (tempValue > -100) {
-                            historyData.push(tempValue);
-                            let dateObj = record.timestamp ? new Date(record.timestamp) : decodeFirebaseKeyToDate(key);
-                            if (!dateObj || isNaN(dateObj.getTime())) dateObj = new Date();
-                            timeLabels.push(dateObj.toTimeString().substring(0, 8));
+                    if (tempHistory.length > 0) {
+                        let latestData = tempHistory[tempHistory.length - 1];
+                        let currentTemp = latestData.temp; 
+                        let currentRssi = latestData.rssi; 
+                        let fullTimeStr = new Date().toTimeString().split(' ')[0]; 
+                        document.getElementById('fb-last-sync').innerText = fullTimeStr; 
+                        document.getElementById('kpi-rssi').innerText = `${currentRssi} dBm`; 
+                        document.getElementById('modbus-40002').innerText = currentRssi;
+
+                        if (currentTemp <= -100) {
+                            globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: ESCLAVO MODBUS DESCONECTADO"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "DATOS INVÁLIDOS"; cloudStatusKpi.style.color = "var(--warning)"; kpiTemp.innerText = "ERROR"; kpiTemp.style.color = "var(--danger)"; document.getElementById('modbus-40001').innerText = "Fallo de Lectura"; document.getElementById('modbus-40003').innerText = "ERROR COMUNICACIÓN";
+                            addLog(`¡ALERTA CRÍTICA! Se perdió comunicación con el esclavo Modbus.`, 'danger');
+                        } else {
+                            globalStatusDot.style.backgroundColor = 'var(--success)'; globalStatusText.innerText = "ESTADO: SINCRONIZADO CON GOOGLE FIREBASE"; globalStatusText.style.color = "inherit"; globalStatusText.style.fontWeight = "normal"; cloudStatusKpi.innerText = "CONECTADO"; cloudStatusKpi.style.color = "var(--success)"; kpiTemp.innerText = `${currentTemp.toFixed(1)} °C`; kpiTemp.style.color = "var(--text-primary)"; document.getElementById('modbus-40001').innerText = Math.round(currentTemp * 10);
+                            let isCritical = evaluateSystemStatus(currentTemp); calcularPrediccion(); renderChart(); 
+                            addLog(`[Firebase REST API] OK. Temp: ${currentTemp.toFixed(1)}°C | RSSI: ${currentRssi}dBm`, "cloud");
+                            if (isCritical) addLog(`ALERTA TÉRMICA: Sensor excede límite configurado de ${currentThreshold}°C`, 'danger');
                         }
-                    });
-
-                    let currentTemp = parseFloat(latestData.temperatura || latestData.temp || latestData.field1) || 0.0; let currentRssi = parseInt(latestData.rssi || latestData.field2) || -80; let fullTimeStr = new Date().toTimeString().split(' ')[0]; 
-                    document.getElementById('fb-last-sync').innerText = fullTimeStr; document.getElementById('kpi-rssi').innerText = `${currentRssi} dBm`; document.getElementById('modbus-40002').innerText = currentRssi;
-
-                    if (currentTemp <= -100) {
-                        globalStatusDot.style.backgroundColor = 'var(--danger)'; globalStatusText.innerText = "ALERTA: ESCLAVO MODBUS DESCONECTADO"; globalStatusText.style.color = "var(--danger)"; globalStatusText.style.fontWeight = "bold"; cloudStatusKpi.innerText = "DATOS INVÁLIDOS"; cloudStatusKpi.style.color = "var(--warning)"; kpiTemp.innerText = "ERROR"; kpiTemp.style.color = "var(--danger)"; document.getElementById('modbus-40001').innerText = "Fallo de Lectura"; document.getElementById('modbus-40003').innerText = "ERROR COMUNICACIÓN";
-                        addLog(`¡ALERTA CRÍTICA! Se perdió comunicación con el esclavo Modbus.`, 'danger');
-                    } else {
-                        globalStatusDot.style.backgroundColor = 'var(--success)'; globalStatusText.innerText = "ESTADO: SINCRONIZADO CON GOOGLE FIREBASE"; globalStatusText.style.color = "inherit"; globalStatusText.style.fontWeight = "normal"; cloudStatusKpi.innerText = "CONECTADO"; cloudStatusKpi.style.color = "var(--success)"; kpiTemp.innerText = `${currentTemp.toFixed(1)} °C`; kpiTemp.style.color = "var(--text-primary)"; document.getElementById('modbus-40001').innerText = Math.round(currentTemp * 10);
-                        let isCritical = evaluateSystemStatus(currentTemp); calcularPrediccion(); renderChart(); 
-                        addLog(`[Firebase REST API] OK. Temp: ${currentTemp.toFixed(1)}°C | RSSI: ${currentRssi}dBm`, "cloud");
-                        if (isCritical) addLog(`ALERTA TÉRMICA: Sensor excede límite configurado de ${currentThreshold}°C`, 'danger');
                     }
                 }
             }).catch(error => {
@@ -752,7 +785,7 @@
         // ====================================================================
         // INICIO DEL SISTEMA
         // ====================================================================
-        requestNotificationPermission(); // Permiso para la etapa "Acción" de las alertas 
+        requestNotificationPermission();
         loadSavedParameters();
         readRealDataFromFirebase();
         startFetching();
