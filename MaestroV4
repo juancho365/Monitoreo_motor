@@ -2,6 +2,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <WiFi.h>
+#include <time.h> // <-- Para la hora real (NTP)
 
 // ===== LIBRERÍAS FIREBASE =====
 #include <Firebase_ESP_Client.h>
@@ -10,58 +11,56 @@
 
 #define SLAVE_ID 1
 
-// ===== CREDENCIALES WiFi =====
+// ===== CREDENCIALES WiFi (Directas, sin WiFiManager) =====
 const char* ssid = "Parrita"; 
 const char* password = "12345678"; 
-int contadorPaquetes = 0;
 
 // ===== CREDENCIALES FIREBASE =====
 #define API_KEY "AIzaSyDgqpgCavtbKBqSFUbAYOzMpQeZdSlQPDY" 
 #define DATABASE_URL "monitoreo-lora-default-rtdb.firebaseio.com" 
 
-// Objetos de Firebase
 FirebaseData fbdo;
 FirebaseAuth auth;
 FirebaseConfig config;
 bool signupOK = false;
 
-// ===== OLED (Pines de pantalla I2C) =====
+// ===== OLED =====
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
 #define OLED_RESET -1
-
 #define SDA_PIN 13
 #define SCL_PIN 14
-
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
-// ===== LoRa UART (RX=GPIO16, TX=GPIO17) =====
+// ===== LoRa UART =====
 HardwareSerial lora(2);
 unsigned long lastQuery = 0;
-const unsigned long interval = 7000;  // Consulta LoRa cada 7s
+const unsigned long interval = 7000;  
 
-// ===== Temporización Firebase, WiFi y Variables Globales =====
+// ===== Temporización =====
 unsigned long lastFirebaseUpdate = 0;
-const unsigned long firebaseInterval = 10000; // Subir datos cada 10s
-
+const unsigned long firebaseInterval = 10000; 
 unsigned long lastWiFiCheck = 0;
-const unsigned long wifiCheckInterval = 10000; // Intentar reconectar WiFi cada 10s si se cae
+const unsigned long wifiCheckInterval = 10000; 
 
 float ultimaTemperatura = 0.0;
 int ultimoRSSI = -80; 
 
-// ===== VARIABLES DE TIMEOUT (DESCONEXIÓN) =====
+// ===== TIMEOUT =====
 unsigned long lastSuccessfulRead = 0; 
-const unsigned long timeoutEsclavo = 15000; // 15s sin respuesta = Desconectado
+const unsigned long timeoutEsclavo = 15000; 
 
-// ===== NUEVO: BUFFER DE DATOS (COLA) =====
+// ===== BUFFER DE DATOS (COLA CON TIMESTAMP) =====
 #define MAX_BUFFER 50  
 struct RegistroTemperatura {
   float temp;
   int rssi;
+  double timestamp; 
 };
 RegistroTemperatura bufferDatos[MAX_BUFFER];
 int bufferCount = 0;
+
+int contadorPaquetes = 0; 
 
 // ===== CRC16 MODBUS =====
 uint16_t modbusCRC(uint8_t *buf, int len) {
@@ -87,13 +86,11 @@ void mostrarTemperatura(float temp) {
   display.print(temp);
   display.print("C");
   
-  // Opcional: Mostrar un pequeño indicador visual si hay WiFi
   if(WiFi.status() == WL_CONNECTED) {
     display.setTextSize(1);
     display.setCursor(110, 0);
     display.print("Wi");
   }
-  
   display.display();
 }
 
@@ -111,7 +108,6 @@ void mostrarErrorConexion() {
 
 void enviarConsulta() {
   uint8_t frame[8];
-
   frame[0] = SLAVE_ID;
   frame[1] = 0x03;
   frame[2] = 0x00;
@@ -129,10 +125,7 @@ void enviarConsulta() {
     payload += String(frame[i], HEX);
   }
 
-  // Se envía el comando AT con fin de línea estricto \r\n
-  String cmd = "AT+SEND=" + String(SLAVE_ID) + "," +
-               String(payload.length()) + "," + payload;
-
+  String cmd = "AT+SEND=" + String(SLAVE_ID) + "," + String(payload.length()) + "," + payload;
   lora.print(cmd + "\r\n");
   Serial.println("Consulta enviada a Esclavo LoRa: " + cmd);
 }
@@ -159,12 +152,10 @@ void procesarRespuesta(String line) {
 
   contadorPaquetes++;
   
-  // --- IMPRESIÓN CON SEPARADORES VISUALES ---
   Serial.println("\n\n==================================================================");
   Serial.print(">>> [PAQUETE N° "); Serial.print(contadorPaquetes);
   Serial.print("] RECIBIDO EN T="); Serial.print(millis() / 1000.0); Serial.println("s");
   Serial.println("==================================================================");
-  
   Serial.println("[ 1. CAPA FISICA: LoRa ]");
   Serial.print("  - Cadena cruda : "); Serial.println(line);
   Serial.print("  - Potencia RSSI: "); Serial.print(ultimoRSSI); Serial.println(" dBm");
@@ -176,17 +167,14 @@ void procesarRespuesta(String line) {
   Serial.println("[ 2. CAPA APLICACION: Modbus RTU ]");
   Serial.print("  - ID Esclavo   : 0x"); Serial.println(frame[0], HEX);
   Serial.print("  - Funcion      : 0x"); Serial.println(frame[1], HEX);
-  Serial.print("  - N° Bytes     : 0x"); Serial.println(frame[2], HEX);
 
   if (crcRx != crcCalc) {
-    Serial.println("  - Validacion   : [ERROR] CRC INVALIDO. Trama descartada.");
+    Serial.println("  - Validacion   : [ERROR] CRC INVALIDO. Descartando.");
     Serial.println("==================================================================\n");
     return;
   }
   
   Serial.println("  - Validacion   : [OK] CRC Valido.");
-  Serial.print("  - CRC Recibido : 0x"); Serial.println(crcRx, HEX);
-  Serial.print("  - CRC Calculado: 0x"); Serial.println(crcCalc, HEX);
 
   if (frame[1] == 0x03 && frame[2] == 0x02) {
     uint16_t temp = (frame[3] << 8) | frame[4];
@@ -200,10 +188,16 @@ void procesarRespuesta(String line) {
     ultimaTemperatura = tempC;  
     lastSuccessfulRead = millis();
 
+    // Obtener la hora real por NTP
+    time_t now;
+    time(&now);
+    double timestampMs = (double)now * 1000.0; 
+
     // Guardar en cola
     if (bufferCount < MAX_BUFFER) {
       bufferDatos[bufferCount].temp = tempC;
       bufferDatos[bufferCount].rssi = ultimoRSSI;
+      bufferDatos[bufferCount].timestamp = timestampMs;
       bufferCount++;
     } else {
       for (int i = 0; i < MAX_BUFFER - 1; i++) {
@@ -211,9 +205,13 @@ void procesarRespuesta(String line) {
       }
       bufferDatos[MAX_BUFFER - 1].temp = tempC;
       bufferDatos[MAX_BUFFER - 1].rssi = ultimoRSSI;
+      bufferDatos[MAX_BUFFER - 1].timestamp = timestampMs;
+      Serial.println("-> [WARN] Cola llena, borrando dato más viejo.");
     }
+    
+    Serial.print("-> [COLA] Nuevo dato guardado. Total pendientes: ");
+    Serial.println(bufferCount);
 
-    // Enviar ACK
     String cmdACK = "AT+SEND=1,4,4F4B\r\n"; 
     lora.print(cmdACK);
     Serial.println("[ 4. RESPUESTA ]");
@@ -225,14 +223,11 @@ void procesarRespuesta(String line) {
 void setup() {
   Serial.begin(115200); 
   
-  // 1. Iniciar OLED en SDA=13, SCL=14
   Wire.begin(SDA_PIN, SCL_PIN);
   if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
     Serial.println("Fallo al iniciar OLED");
-    while (true); 
   }
   
-  // 2. Mensaje de bienvenida
   display.clearDisplay();
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
@@ -241,7 +236,6 @@ void setup() {
   display.display();
   delay(1000); 
 
-  // 3. Conectar a WiFi de manera no bloqueante
   display.clearDisplay();
   display.setCursor(0, 10);
   display.println("Buscando WiFi:");
@@ -252,7 +246,6 @@ void setup() {
   WiFi.begin(ssid, password);
   Serial.print("Intentando conexion WiFi inicial ");
   
-  // Solo esperamos 5 segundos (10 intentos) para no detener la ejecución si no hay red
   int intentos = 0;
   while (WiFi.status() != WL_CONNECTED && intentos < 10) {
     delay(500);
@@ -267,6 +260,10 @@ void setup() {
     display.println("\nWiFi OK!");
     display.display();
     delay(1500);
+    
+    // Sincronizar hora de Colombia (UTC-5)
+    Serial.println("Sincronizando hora NTP...");
+    configTime(-5 * 3600, 0, "pool.ntp.org", "time.nist.gov");
   } else {
     Serial.println("\nSin WiFi. Iniciando en modo Local...");
     display.println("\nSin WiFi! (Local)");
@@ -274,24 +271,18 @@ void setup() {
     delay(1500);
   }
   
-  // 4. Configurar Firebase
   Serial.println("Configurando Firebase...");
   config.api_key = API_KEY;
   config.database_url = DATABASE_URL;
-
   config.signer.test_mode = true; 
   signupOK = true; 
   config.token_status_callback = tokenStatusCallback;
   Firebase.begin(&config, &auth);
-  
   Firebase.reconnectWiFi(true); 
 
-  // 5. Configurar LoRa UART (RX=16, TX=17) a 9600 baudios
   lora.begin(9600, SERIAL_8N1, 16, 17); 
-  
   lastSuccessfulRead = millis();
 
-  // 6. Pantalla lista
   display.clearDisplay();
   display.setCursor(0, 10);
   display.println("Esperando datos");
@@ -300,69 +291,90 @@ void setup() {
 }
 
 void loop() {
-  
-  // === 1. TAREA DE RECONEXIÓN WIFI EN SEGUNDO PLANO ===
   if (WiFi.status() != WL_CONNECTED && (millis() - lastWiFiCheck > wifiCheckInterval)) {
     lastWiFiCheck = millis();
     Serial.println("Reintentando conexion WiFi...");
-    WiFi.reconnect(); // Esto reintenta conectar sin bloquear el código
+    WiFi.reconnect(); 
   }
 
-  // === 2. TAREA: ENVIAR CONSULTA MODBUS ===
   if (millis() - lastQuery > interval) {
     lastQuery = millis();
     enviarConsulta();
   }
   
-  // === 3. TAREA: ESCUCHAR Y PROCESAR LORA ===
   while (lora.available()) {
     String line = lora.readStringUntil('\n');
     line.trim();
-    
     if (line.length() > 0) {
-      Serial.println("LoRa Escucho: " + line); 
       if (line.startsWith("+RCV=") || line.startsWith("+rcv=")) {
         procesarRespuesta(line);
       }
     }
   }
 
-  // === 4. TAREA: ENVIAR DATOS A FIREBASE (MANEJO DE COLA) ===
-  if (WiFi.status() == WL_CONNECTED && Firebase.ready() && signupOK && (millis() - lastFirebaseUpdate > firebaseInterval)) {
+  // === TAREA FIREBASE CON MODO TURBO Y TIMEOUT ===
+  // Si hay datos en la cola, subimos cada 2 segundos. Si no, cada 10 segundos.
+  unsigned long intervaloDinamico = (bufferCount > 0) ? 2000 : firebaseInterval;
+
+  if (WiFi.status() == WL_CONNECTED && Firebase.ready() && signupOK && (millis() - lastFirebaseUpdate > intervaloDinamico)) {
     lastFirebaseUpdate = millis();
     
-    // Primero procesamos la cola (si hay datos pendientes)
-    if (bufferCount > 0) {
-      FirebaseJson json;
-      json.set("temperatura", bufferDatos[0].temp);
-      json.set("rssi", bufferDatos[0].rssi);
-      
-      if (Firebase.RTDB.pushJSON(&fbdo, "Nodo1", &json)){
-        Serial.print("-> [COLA] Subido dato antiguo. Temp: "); Serial.println(bufferDatos[0].temp);
-        for (int i = 0; i < bufferCount - 1; i++) {
-          bufferDatos[i] = bufferDatos[i + 1];
-        }
-        bufferCount--; 
-      } else {
-        Serial.println("Error Firebase (Cola): " + fbdo.errorReason());
-      }
-    } 
-    // Si la cola está vacía, subimos el dato en tiempo real
-    else if (ultimaTemperatura != 0.0) {
-      if (millis() - lastSuccessfulRead > timeoutEsclavo) {
+    // 1. ¿Se desconectó el esclavo?
+    if (millis() - lastSuccessfulRead > timeoutEsclavo) {
+        if (ultimaTemperatura != -999.0) { 
           ultimaTemperatura = -999.0;
+          bufferCount = 0; 
           mostrarErrorConexion();     
-          Serial.println("¡ALERTA! Timeout LoRa/Modbus. Reportando -999 a Firebase.");
-      }
-      
-      FirebaseJson json;
-      json.set("temperatura", ultimaTemperatura);
-      json.set("rssi", ultimoRSSI);
-      
-      if (Firebase.RTDB.pushJSON(&fbdo, "Nodo1", &json)){
-        Serial.println("Firebase: Nuevo registro en tiempo real añadido.");
-      } else {
-        Serial.println("Error Firebase: " + fbdo.errorReason());
+          Serial.println("\n=============================================");
+          Serial.println("¡ALERTA CRÍTICA! Timeout LoRa/Modbus.");
+          Serial.println("El Esclavo no responde. Reportando -999 a Firebase.");
+          Serial.println("=============================================");
+        }
+        
+        time_t now; time(&now);
+        FirebaseJson json;
+        json.set("temperatura", -999.0);
+        json.set("rssi", 0);
+        json.set("timestamp", (double)now * 1000.0); 
+        Firebase.RTDB.pushJSON(&fbdo, "Nodo1", &json);
+    } 
+    // 2. Si está conectado, procesar la cola o el tiempo real
+    else {
+      if (bufferCount > 0) {
+        float tempParaSubir = bufferDatos[0].temp; // Guardar antes de desplazar
+        FirebaseJson json;
+        json.set("temperatura", bufferDatos[0].temp);
+        json.set("rssi", bufferDatos[0].rssi);
+        json.set("timestamp", bufferDatos[0].timestamp); 
+        
+        if (Firebase.RTDB.pushJSON(&fbdo, "Nodo1", &json)){
+          // Desplazar la cola
+          for (int i = 0; i < bufferCount - 1; i++) {
+            bufferDatos[i] = bufferDatos[i + 1];
+          }
+          bufferCount--; 
+          
+          Serial.print("-> [TURBO] Subiendo dato antiguo. Temp: "); 
+          Serial.print(tempParaSubir); 
+          Serial.print(" °C | QUEDAN ");
+          Serial.print(bufferCount);
+          Serial.println(" DATOS EN COLA.");
+        } else {
+          Serial.println("Error Firebase (Cola): " + fbdo.errorReason());
+        }
+      } 
+      else if (ultimaTemperatura != 0.0) {
+        time_t now; time(&now);
+        FirebaseJson json;
+        json.set("temperatura", ultimaTemperatura);
+        json.set("rssi", ultimoRSSI);
+        json.set("timestamp", (double)now * 1000.0); 
+        
+        if (Firebase.RTDB.pushJSON(&fbdo, "Nodo1", &json)){
+          Serial.println("-> [ONLINE] Firebase: Tiempo real subido. Cola vacía.");
+        } else {
+          Serial.println("Error Firebase: " + fbdo.errorReason());
+        }
       }
     }
   }
