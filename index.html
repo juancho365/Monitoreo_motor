@@ -9,6 +9,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
+    <!-- NUEVO: Flatpickr para el calendario con puntitos -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
     <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
@@ -69,6 +73,28 @@
         .form-group label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
         .form-group input, .form-group select { padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; font-family: inherit; font-size: 14px; }
         
+        /* NUEVO: Estilo para que Flatpickr se vea igual a los inputs */
+        .flatpickr-input {
+            padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; font-family: inherit; font-size: 14px; width: 100%; cursor: pointer;
+        }
+
+        /* NUEVO: El puntito verde debajo de los días con datos */
+        .flatpickr-day.has-data::after {
+            content: '';
+            display: block;
+            width: 5px;
+            height: 5px;
+            background-color: var(--success);
+            border-radius: 50%;
+            position: absolute;
+            bottom: 4px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        /* Ajuste para que el puntito no se superponga con el texto */
+        .flatpickr-day { position: relative; }
+
         .btn-action { background-color: var(--primary); color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 14px; width: 100%; transition: background-color 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px;}
         .btn-action:hover { background-color: var(--primary-hover); }
         .btn-success { background-color: var(--success); }
@@ -226,9 +252,10 @@
 
             <div id="history-tab" class="tab-content">
                 <div class="history-controls">
+                    <!-- MODIFICADO: Inputs de texto para Flatpickr -->
                     <div class="form-group">
                         <label>Fecha Inicial</label>
-                        <input type="date" id="filter-start-date" title="Día/Mes/Año">
+                        <input type="text" id="filter-start-date" placeholder="Seleccionar fecha" class="flatpickr-input">
                     </div>
                     <div class="form-group">
                         <label>Hora Inicial</label>
@@ -236,7 +263,7 @@
                     </div>
                     <div class="form-group">
                         <label>Fecha Final</label>
-                        <input type="date" id="filter-end-date" title="Día/Mes/Año">
+                        <input type="text" id="filter-end-date" placeholder="Seleccionar fecha" class="flatpickr-input">
                     </div>
                     <div class="form-group">
                         <label>Hora Final</label>
@@ -344,7 +371,7 @@
         let allHistoryData = []; 
         let availableDates = []; 
         let myLineChart = null; 
-        let lastRenderedDate = null; // <--- NUEVO: Evita el bug del zoom
+        let lastRenderedDate = null; 
         
         let previousLastKey = null;
         let staleCounter = 0;
@@ -359,6 +386,10 @@
 
         let selectedDate = new Date(); 
         let latestDataDate = null; 
+
+        // NUEVO: Variables para los calendarios Flatpickr
+        let startDatePicker = null;
+        let endDatePicker = null;
 
         function requestNotificationPermission() {
             if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
@@ -496,6 +527,29 @@
             if (!isHistoryLoaded) forceReloadHistory();
         }
 
+        // NUEVO: Inicializar los calendarios con Flatpickr y los puntitos verdes
+        function initDatePickers() {
+            const commonConfig = {
+                dateFormat: "Y-m-d",
+                onChange: function(selectedDates, dateStr, instance) {
+                    renderHistoryTable();
+                },
+                onDayCreate: function(dObj, dStr, fp, dayElem) {
+                    // Verifica si el día actual tiene datos y le agrega la clase para el punto verde
+                    const dateStr = flatpickr.formatDate(dayElem.dateObj, "Y-m-d");
+                    if (availableDates.includes(dateStr)) {
+                        dayElem.classList.add('has-data');
+                    }
+                }
+            };
+
+            if(startDatePicker) startDatePicker.destroy();
+            if(endDatePicker) endDatePicker.destroy();
+
+            startDatePicker = flatpickr("#filter-start-date", commonConfig);
+            endDatePicker = flatpickr("#filter-end-date", commonConfig);
+        }
+
         function forceReloadHistory() {
             const tbody = document.getElementById('history-tbody');
             tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;"><i class="fa-solid fa-circle-notch fa-spin"></i> Descargando base de datos...</td></tr>';
@@ -504,6 +558,8 @@
                 .then(res => res.json())
                 .then(data => {
                     fullDatabaseRecords = [];
+                    const datesSet = new Set(); // Recolector de fechas únicas
+                    
                     if (data) {
                         const keys = Object.keys(data);
                         keys.forEach(key => {
@@ -521,10 +577,18 @@
                                 record._internalDate = dateObj;
                                 record._key = key;
                                 fullDatabaseRecords.push(record);
+                                
+                                // Guardar la fecha para los puntitos verdes
+                                datesSet.add(dateObj.toLocaleDateString('en-CA'));
                             }
                         });
                         fullDatabaseRecords.sort((a, b) => b._internalDate - a._internalDate);
                     }
+                    
+                    // Actualizar los puntitos verdes del calendario
+                    availableDates = Array.from(datesSet).sort();
+                    initDatePickers(); 
+
                     isHistoryLoaded = true;
                     renderHistoryTable();
                     calcularTendenciaHistorica();
@@ -557,9 +621,9 @@
         }
 
         function clearFilters() {
-            document.getElementById('filter-start-date').value = '';
+            if(startDatePicker) startDatePicker.clear();
+            if(endDatePicker) endDatePicker.clear();
             document.getElementById('filter-start-time').value = '';
-            document.getElementById('filter-end-date').value = '';
             document.getElementById('filter-end-time').value = '';
             document.getElementById('filter-alerts').checked = false;
             renderHistoryTable();
@@ -715,28 +779,23 @@
 
             const ctx = document.getElementById('myChart').getContext('2d');
             
-            // --- LÓGICA PARA CORTAR LA LÍNEA EN HUECOS DE TIEMPO ---
             let chartDataPoints = [];
-            const maxGapMs = 120000; // 2 minutos. Si hay un hueco mayor, la línea se corta.
+            const maxGapMs = 120000; 
             let prevTime = null;
 
             dayData.forEach(d => {
                 let currentTime = d.date.getTime();
-                
                 if (prevTime !== null) {
                     let gap = currentTime - prevTime;
                     if (gap > maxGapMs) {
                         chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
                     }
                 }
-                
                 chartDataPoints.push({ x: d.date, y: d.temp });
                 prevTime = currentTime;
             });
-            // --------------------------------------------------------
 
             let projDataPoints = [];
-
             if (projectedFutureTime && projectedFutureTemp && dayData.length > 0) {
                 projDataPoints.push({ x: dayData[dayData.length - 1].date, y: dayData[dayData.length - 1].temp });
                 projDataPoints.push({ x: projectedFutureTime, y: projectedFutureTemp });
@@ -785,9 +844,6 @@
                  dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
             }
 
-            // ====================================================================
-            // SOLUCIÓN AL BUG DEL ZOOM: Destruir y recrear la gráfica si cambia el día
-            // ====================================================================
             if (myLineChart && lastRenderedDate !== currentDateStr) {
                 myLineChart.destroy();
                 myLineChart = null;
@@ -960,6 +1016,10 @@
         // ====================================================================
         requestNotificationPermission();
         loadSavedParameters();
+        
+        // Iniciar los calendarios vacíos al principio
+        initDatePickers(); 
+        
         readRealDataFromFirebase();
         startFetching();
 
