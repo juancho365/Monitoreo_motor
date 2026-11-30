@@ -344,6 +344,7 @@
         let allHistoryData = []; 
         let availableDates = []; 
         let myLineChart = null; 
+        let lastRenderedDate = null; // <--- NUEVO: Evita el bug del zoom
         
         let previousLastKey = null;
         let staleCounter = 0;
@@ -725,7 +726,6 @@
                 if (prevTime !== null) {
                     let gap = currentTime - prevTime;
                     if (gap > maxGapMs) {
-                        // Insertamos un punto nulo en la mitad del hueco para forzar el corte visual
                         chartDataPoints.push({ x: new Date(prevTime + (gap / 2)), y: null });
                     }
                 }
@@ -762,7 +762,7 @@
                 pointHoverBackgroundColor: '#0f172a', 
                 pointHoverBorderColor: gradientLine, 
                 pointHoverBorderWidth: 2,
-                spanGaps: false // <--- CRUCIAL: Hace que los nulos generen un espacio vacío
+                spanGaps: false 
             };
 
             const datasetProyectado = {
@@ -785,16 +785,20 @@
                  dynamicMax = Math.max(maxTemp + 5, currentThreshold + 5); 
             }
 
+            // ====================================================================
+            // SOLUCIÓN AL BUG DEL ZOOM: Destruir y recrear la gráfica si cambia el día
+            // ====================================================================
+            if (myLineChart && lastRenderedDate !== currentDateStr) {
+                myLineChart.destroy();
+                myLineChart = null;
+            }
+
             if (myLineChart) {
                 myLineChart.data.datasets = [datasetReal, datasetProyectado];
                 myLineChart.options.scales.y.suggestedMin = dynamicMin; 
                 myLineChart.options.scales.y.suggestedMax = dynamicMax;
-                myLineChart.options.scales.x.min = startOfDay.getTime();
-                myLineChart.options.scales.x.max = endOfDay.getTime();
-                myLineChart.options.plugins.zoom.limits.x.min = startOfDay.getTime();
-                myLineChart.options.plugins.zoom.limits.x.max = endOfDay.getTime();
-                myLineChart.resetZoom(); 
                 myLineChart.update('none'); 
+                lastRenderedDate = currentDateStr;
             } else {
                 myLineChart = new Chart(ctx, {
                     type: 'line', 
@@ -839,6 +843,7 @@
                         } 
                     }
                 });
+                lastRenderedDate = currentDateStr;
             }
         }
 
